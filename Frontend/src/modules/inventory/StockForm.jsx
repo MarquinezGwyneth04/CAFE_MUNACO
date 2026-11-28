@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../../services/api.js'
 import { useFetch } from '../../hooks.js'
@@ -16,13 +16,6 @@ export default function StockForm({ type, embedded = false }) {
   const [error, setError] = useState('')
   const [done, setDone] = useState('')
   const [busy, setBusy] = useState(false)
-
-  // reset the form when switching between the Stock In and Stock Out pages
-  useEffect(() => {
-    setForm((f) => ({ ...f, quantity: '', supplier: '', note: '', reason: type === 'out' ? OUT_REASONS[0] : 'Delivery' }))
-    setError('')
-    setDone('')
-  }, [type])
 
   const set = (f) => (e) => setForm({ ...form, [f]: e.target.value })
   const selected = items?.find((i) => String(i.id) === String(form.item))
