@@ -1,3 +1,6 @@
+// Shared by cashier validation/sending and kitchen preparation.
+// [WBS 1.1.2] Recheck stock and snapshot recipes before sending paid orders.
+// [WBS 2.1.2] Deduct snapshotted ingredients when preparation starts.
 
 import { convertUnitQuantity, roundStockQuantity } from '../../Shared/units.js';
 import { logActivity } from './activityService.js';
@@ -5,13 +8,9 @@ import { httpError } from '../utils/http.js';
 
 const MAX_STOCK_QUANTITY = 9_999_999_999.999999;
 
-
-// [WBS 1.1.2] Recheck stock and snapshot recipes
-// before sending paid orders.
-
-
 async function loadMenuRecipeStock(menuItemIds, db, lock = false) {
   const ids = [...new Set(menuItemIds.map(Number))];
+
   if (!ids.length) return [];
 
   const [rows] = await db.query(
@@ -29,83 +28,7 @@ async function loadMenuRecipeStock(menuItemIds, db, lock = false) {
   return rows;
 }
 
-export async function getMenuInventoryAvailability(menuItems, db) {
-  const availability = new Map(menuItems.map((item) => [
-    Number(item.id),
-    {
-      inventory_available: Boolean(item.has_recipe),
-      unavailable_ingredients: [],
-      has_out_of_stock_ingredient: false,
-    },
-  ]));
-
-  const recipeRows = await loadMenuRecipeStock(
-    menuItems.map((item) => item.id),
-    db
-  );
-
-  for (const row of recipeRows) {
-    const convertedRequired = convertUnitQuantity(
-      Number(row.quantity_required),
-      row.unit_of_measurement,
-      row.inventory_unit,
-    );
-
-    const required = roundStockQuantity(convertedRequired);
-
-    if (
-      convertedRequired === null ||
-      !Number.isFinite(required) ||
-      required <= 0
-    ) {
-      throw httpError(
-        409,
-        `The recipe unit for ${row.ingredient_name} is incompatible with its inventory unit.`
-      );
-    }
-
-    const itemAvailability = availability.get(Number(row.menu_item_id));
-
-    if (Number(row.current_stock) < required) {
-      itemAvailability.inventory_available = false;
-      itemAvailability.unavailable_ingredients.push(row.ingredient_name);
-
-      if (Number(row.current_stock) <= 0) {
-        itemAvailability.has_out_of_stock_ingredient = true;
-      }
-    }
-  }
-
-  return availability;
-}
-
-export async function makeStockedMenuItemsAvailable(ingredientIds, db) {
-  const ids = [...new Set(ingredientIds.map(Number))];
-  if (!ids.length) return;
-
-  const [menuItems] = await db.query(
-    `SELECT DISTINCT m.id, 1 AS has_recipe
-     FROM menu_items m
-     JOIN menu_item_ingredients mii ON mii.menu_item_id = m.id
-     WHERE mii.ingredient_id IN (?)
-     ORDER BY m.id`,
-    [ids],
-  );
-
-  const availability = await getMenuInventoryAvailability(menuItems, db);
-
-  const availableIds = menuItems
-    .filter((item) => availability.get(Number(item.id))?.inventory_available)
-    .map((item) => item.id);
-
-  if (availableIds.length) {
-    await db.query(
-      'UPDATE menu_items SET is_available = 1 WHERE id IN (?)',
-      [availableIds]
-    );
-  }
-}
-
+// [WBS 1.1.2] Check whether enough ingredients are available for an order.
 export async function assertMenuOrderStock(orderItems, db) {
   const items = orderItems.filter(
     (item) => item.menu_item_id !== null && item.menu_item_id !== undefined
@@ -157,6 +80,7 @@ export async function assertMenuOrderStock(orderItems, db) {
   }
 }
 
+// [WBS 1.1.2] Calculate ingredient requirements using saved recipes and units.
 export function buildIngredientRequirements(orderItems, recipeRows) {
   const rowsByOrderItem = new Map();
 
@@ -255,6 +179,7 @@ export function buildIngredientRequirements(orderItems, recipeRows) {
   );
 }
 
+// [WBS 1.1.2] Save a snapshot of the order's ingredient recipes before sending.
 export async function snapshotOrderRecipe(conn, orderId) {
   const [orderItems] = await conn.query(
     'SELECT id, menu_item_id, item_name, quantity FROM order_items WHERE order_id = ? ORDER BY id FOR UPDATE',
@@ -273,7 +198,7 @@ export async function snapshotOrderRecipe(conn, orderId) {
   }
 
   const menuItemIds = [
-    ...new Set(orderItems.map((item) => Number(item.menu_item_id)))
+    ...new Set(orderItems.map((item) => Number(item.menu_item_id))),
   ];
 
   const [menuItems] = await conn.query(
@@ -341,7 +266,10 @@ export async function snapshotOrderRecipe(conn, orderId) {
   }
 
   const requirements = buildIngredientRequirements(
-    orderItems.map((item) => ({ ...item, id: Number(item.id) })),
+    orderItems.map((item) => ({
+      ...item,
+      id: Number(item.id),
+    })),
     validationRows,
   );
 
@@ -353,7 +281,7 @@ export async function snapshotOrderRecipe(conn, orderId) {
     if (Number(stock.quantity) < requirement.quantity_required) {
       throw httpError(
         409,
-        `Not enough ${stock.name} to send this order. Required: ${requirement.quantity_required} ${stock.unit}; available: ${stock.quantity} ${stock.unit}.`,
+        `Not enough ${stock.name} to send this order. Required: ${requirement.quantity_required} ${stock.unit}; available: ${stock.quantity} ${stock.unit}.`
       );
     }
   }
@@ -364,4 +292,119 @@ export async function snapshotOrderRecipe(conn, orderId) {
      VALUES ?`,
     [snapshotRows],
   );
+}
+
+async function getOrderIngredientRequirements(conn, orderId) {
+  const [orderItems] = await conn.query(
+    'SELECT id, item_name FROM order_items WHERE order_id = ? ORDER BY id',
+    [orderId],
+  );
+
+  const [recipeRows] = await conn.query(
+    `SELECT snapshot.order_item_id, snapshot.ingredient_id, snapshot.ingredient_name,
+            snapshot.quantity_required, snapshot.unit_of_measurement, snapshot.inventory_unit,
+            oi.quantity AS order_quantity
+     FROM order_item_ingredients snapshot
+     JOIN order_items oi ON oi.id = snapshot.order_item_id
+     WHERE oi.order_id = ?
+     ORDER BY snapshot.ingredient_id, snapshot.order_item_id`,
+    [orderId],
+  );
+
+  return buildIngredientRequirements(orderItems, recipeRows);
+}
+
+async function lockInventory(conn, orderId, requirements) {
+  const ingredientIds = requirements.map(
+    (item) => item.ingredient_id
+  );
+
+  const [stockRows] = await conn.query(
+    'SELECT id, name, unit, quantity FROM inventory_items WHERE id IN (?) ORDER BY id FOR UPDATE',
+    [ingredientIds],
+  );
+
+  const stockById = new Map(
+    stockRows.map((item) => [Number(item.id), item])
+  );
+
+  for (const requirement of requirements) {
+    const stock = stockById.get(requirement.ingredient_id);
+
+    if (!stock || stock.unit !== requirement.inventory_unit) {
+      throw httpError(
+        409,
+        `The inventory unit for ${requirement.ingredient_name} changed after order ${orderId} was sent. Contact an owner.`
+      );
+    }
+  }
+
+  return stockById;
+}
+
+// [WBS 2.1.2] Deduct snapshotted ingredients when kitchen preparation starts.
+export async function deductOrderIngredients(conn, order, userId) {
+  if (order.ingredients_deducted_at) return false;
+
+  const requirements = await getOrderIngredientRequirements(
+    conn,
+    order.id
+  );
+
+  const stockById = await lockInventory(
+    conn,
+    order.id,
+    requirements
+  );
+
+  for (const requirement of requirements) {
+    const stock = stockById.get(requirement.ingredient_id);
+
+    if (Number(stock.quantity) < requirement.quantity_required) {
+      throw httpError(
+        409,
+        `Not enough ${stock.name} to prepare this order. Required: ${requirement.quantity_required} ${stock.unit}; available: ${stock.quantity} ${stock.unit}.`
+      );
+    }
+  }
+
+  for (const requirement of requirements) {
+    const stock = stockById.get(requirement.ingredient_id);
+
+    const balance = roundStockQuantity(
+      Number(stock.quantity) - requirement.quantity_required
+    );
+
+    await conn.query(
+      'UPDATE inventory_items SET quantity = ? WHERE id = ?',
+      [balance, stock.id]
+    );
+
+    await conn.query(
+      `INSERT INTO stock_movements
+         (item_id, movement_type, quantity, balance_after, reason, note, created_by)
+       VALUES (?, 'out', ?, ?, 'Order preparation', ?, ?)`,
+      [
+        stock.id,
+        requirement.quantity_required,
+        balance,
+        order.order_no,
+        userId,
+      ],
+    );
+
+    await logActivity(
+      userId,
+      'Stock out',
+      `${stock.name}: ${requirement.quantity_required} ${stock.unit} used to prepare ${order.order_no}`,
+      conn,
+    );
+  }
+
+  await conn.query(
+    'UPDATE orders SET ingredients_deducted_at = NOW() WHERE id = ? AND ingredients_deducted_at IS NULL',
+    [order.id],
+  );
+
+  return true;
 }
