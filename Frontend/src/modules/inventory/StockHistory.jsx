@@ -1,12 +1,18 @@
 import { useState } from 'react'
 import { useFetch } from '../../hooks.js'
 import { qs } from '../../services/api.js'
-import { Empty, ErrorBox, Loading, PageHeader } from '../../components/ui.jsx'
+import {
+  Empty,
+  ErrorBox,
+  Loading,
+  PageHeader,
+} from '../../components/ui.jsx'
 import { dateTime, qty } from '../../utils.js'
 
 // [WBS 1 and 2] Shared inventory history display.
-// [WBS 3.1.1–3.2.2] Display inventory information and stock movement history.
+// [WBS 3.1.1–3.2.3] Display inventory-related stock transaction records.
 // Shared read-only view for inventory staff and owner.
+
 export default function StockHistory({ embedded = false }) {
   const [q, setQ] = useState('')
   const [type, setType] = useState('')
@@ -79,7 +85,9 @@ export default function StockHistory({ embedded = false }) {
             <tbody>
               {data?.map((m) => (
                 <tr key={m.id}>
-                  <td className="muted">{dateTime(m.created_at)}</td>
+                  <td className="muted">
+                    {dateTime(m.created_at)}
+                  </td>
 
                   <td>
                     <strong>{m.item_name}</strong>
@@ -105,7 +113,9 @@ export default function StockHistory({ embedded = false }) {
                     {m.note && <div className="note">{m.note}</div>}
                   </td>
 
-                  <td className="muted">{m.user_name}</td>
+                  <td className="muted">
+                    {m.user_name}
+                  </td>
                 </tr>
               ))}
             </tbody>
