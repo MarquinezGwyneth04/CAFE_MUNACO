@@ -57,14 +57,37 @@ router.get(
       return res.json({
         stats: {
           total_items: await one('SELECT COUNT(*) FROM inventory_items'),
-          low_stock: await one(SELECT COUNT(*) FROM inventory_items WHERE ${LOW} AND quantity > 0),
+          low_stock: await one(`SELECT COUNT(*) FROM inventory_items WHERE ${LOW} AND quantity > 0`),
           out_of_stock: await one('SELECT COUNT(*) FROM inventory_items WHERE quantity <= 0'),
           movements_today: await one('SELECT COUNT(*) FROM stock_movements WHERE DATE(created_at) = CURDATE()'),
         },
-        low_items: await many(SELECT id, name, unit, quantity, reorder_level, is_fresh FROM inventory_items WHERE ${LOW} ORDER BY quantity / NULLIF(reorder_level, 0) LIMIT 6),
+        low_items: await many(`SELECT id, name, unit, quantity, reorder_level, is_fresh FROM inventory_items WHERE ${LOW} ORDER BY quantity / NULLIF(reorder_level, 0) LIMIT 6`),
         recent_movements: await many(
           `SELECT m.id, m.movement_type, m.quantity, m.created_at, i.name AS item_name, i.unit
            FROM stock_movements m JOIN inventory_items i ON i.id = m.item_id ORDER BY m.created_at DESC, m.id DESC LIMIT 6`
         ),
       });
     }
+
+    // [WBS 4.1.1] Display owner overview dashboard.
+    return res.json({
+      stats: {
+        today_sales: await one("SELECT COALESCE(SUM(total), 0) FROM orders WHERE status = 'served' AND DATE(served_at) = CURDATE()"),
+        today_orders: await one("SELECT COUNT(*) FROM orders WHERE DATE(created_at) = CURDATE() AND status <> 'cancelled'"),
+        active_orders: await one("SELECT COUNT(*) FROM orders WHERE status IN ('sent','preparing','ready')"),
+        low_stock: await one(`SELECT COUNT(*) FROM inventory_items WHERE ${LOW}`),
+        active_staff: await one("SELECT COUNT(*) FROM users WHERE is_active = 1 AND role <> 'owner'"),
+      },
+      order_status: await many("SELECT status, COUNT(*) AS count FROM orders WHERE DATE(created_at) = CURDATE() GROUP BY status"),
+      low_items: await many(`SELECT id, name, unit, quantity, reorder_level FROM inventory_items WHERE ${LOW} ORDER BY quantity / NULLIF(reorder_level, 0) LIMIT 5`),
+      activity: await many(
+        `SELECT a.id, a.action, a.details, a.created_at, u.full_name, u.role
+         FROM activity_log a JOIN users u ON u.id = a.user_id ORDER BY a.created_at DESC, a.id DESC LIMIT 10`
+      ),
+    });
+  })
+);
+
+export default router;
+
+export function getDashboardHandlerChain(method, path) { return getRouteHandlerChain(router, method, path); }
