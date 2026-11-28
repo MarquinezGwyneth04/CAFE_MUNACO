@@ -28,14 +28,17 @@ export function signToken(payload, ttlSeconds = 60 * 60 * 12) {
 }
 
 export function verifyToken(token) {
-  if (!token || !token.includes('.')) return null;
-  const [body, sig] = token.split('.');
+  if (!token) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+  const [body, sig] = parts;
   const expected = crypto.createHmac('sha256', secret()).update(body).digest('base64url');
   const a = Buffer.from(sig);
   const b = Buffer.from(expected);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
   try {
     const data = JSON.parse(Buffer.from(body, 'base64url').toString());
+    if (!data || typeof data !== 'object' || !Number.isFinite(data.exp)) return null;
     return data.exp > Math.floor(Date.now() / 1000) ? data : null;
   } catch {
     return null;
