@@ -118,6 +118,40 @@ router.post(
   })
 );
 
+// [WBS 1.1.2] Implement payment and sending to kitchen.
+// ---------------------------------------------------------------- send to kitchen (cashier)
+router.post(
+  '/:id/send',
+  requireRole('cashier'),
+  wrap(async (req, res) => {
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      const [[order]] = await conn.query(
+        'SELECT id, order_no, status, payment_status FROM orders WHERE id = ? FOR UPDATE',
+        [req.params.id],
+      );
+      if (!order || order.status !== 'pending' || order.payment_status !== 'paid') {
+        throw httpError(409, 'Record payment before sending this order to the kitchen.');
+      }
+
+      await snapshotOrderRecipe(conn, order.id);
+      const [result] = await conn.query(
+        "UPDATE orders SET status = 'sent', sent_at = NOW() WHERE id = ? AND status = 'pending' AND payment_status = 'paid'",
+        [order.id],
+      );
+      if (!result.affectedRows) throw httpError(409, 'This order changed before it could be sent. Refresh and try again.');
+      await logActivity(req.user.id, 'Order sent', `${order.order_no} sent to kitchen`, conn);
+      await conn.commit();
+      res.json({ ok: true });
+    } catch (err) {
+      await conn.rollback();
+      throw err;
+    } finally {
+      conn.release();
+    }
+  })
+);
 
 export default router;
 export const createOrderHandlers = getRouteHandlerChain(router, 'post', '/');

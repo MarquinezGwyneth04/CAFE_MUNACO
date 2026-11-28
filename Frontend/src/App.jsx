@@ -1,122 +1,94 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { Navigate, Route, Routes } from 'react-router-dom'
+import { useAuth } from './auth.jsx'
+import Layout from './components/Layout.jsx'
+import { Loading } from './components/ui.jsx'
+import Login from './pages/Login.jsx'
+import Dashboard from './pages/Dashboard.jsx'
+import Profile from './pages/Profile.jsx'
+import OrderList from './modules/cashier/OrderList.jsx'
+import OrderDetails from './modules/cashier/OrderDetails.jsx'
+import NewOrder from './modules/cashier/NewOrder.jsx'
+import KitchenQueue from './modules/kitchen/KitchenQueue.jsx'
+import KitchenOrders from './modules/kitchen/KitchenOrders.jsx'
+import InventoryList from './modules/inventory/InventoryList.jsx'
+import ItemForm from './modules/inventory/ItemForm.jsx'
+import StockForm from './modules/inventory/StockForm.jsx'
+import StockHistory from './modules/inventory/StockHistory.jsx'
+import InventoryModule from './modules/inventory/InventoryModule.jsx'
+import StockManagement from './modules/inventory/StockManagement.jsx'
+import Users from './modules/owner/Users.jsx'
+import MenuManagement from './modules/kitchen/MenuManagement.jsx'
 
-function App() {
-  const [count, setCount] = useState(0)
-
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+// [WBS 5.1.2] Implement role-based access.
+// Only lets the listed roles open a page (the server checks again for every request)
+function Only({ roles, children }) {
+  const { user } = useAuth()
+  return roles.includes(user.role) ? children : <Navigate to="/dashboard" replace />
 }
 
-export default App
+export default function App() {
+  const { user, loading } = useAuth()
+  if (loading) return <Loading />
+  if (!user) {
+    return (
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+    )
+  }
+
+  return (
+    <Routes>
+      <Route path="/login" element={<Navigate to="/dashboard" replace />} />
+      <Route element={<Layout />}>
+        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/analytics" element={<Navigate to="/dashboard?tab=analytics" replace />} />
+        <Route path="/profile" element={<Profile />} />
+
+        {/* Orders: cashier and owner (kitchen can open a single order) */}
+        <Route path="/orders" element={<Only roles={['cashier', 'owner']}><OrderList /></Only>} />
+        <Route path="/orders/new" element={<Only roles={['cashier']}><NewOrder /></Only>} />
+        <Route path="/orders/:id" element={<Only roles={['cashier', 'kitchen', 'owner']}><OrderDetails /></Only>} />
+        <Route path="/orders/:id/edit" element={<Only roles={['cashier']}><NewOrder /></Only>} />
+
+        {/* Kitchen */}
+        <Route path="/kitchen/orders" element={<Only roles={['kitchen']}><KitchenOrders /></Only>} />
+        <Route path="/kitchen/incoming" element={<Navigate to="/kitchen/orders?status=sent" replace />} />
+        <Route path="/kitchen/preparing" element={<Navigate to="/kitchen/orders?status=preparing" replace />} />
+        <Route path="/kitchen/ready" element={<Navigate to="/kitchen/orders?status=ready" replace />} />
+        <Route path="/kitchen/history" element={<Only roles={['kitchen']}><KitchenQueue status="served" title="Order History" empty="No completed orders yet." history /></Only>} />
+
+        {/* Inventory */}
+        <Route path="/inventory" element={
+          <Only roles={['inventory', 'owner']}>
+            {user.role === 'owner' ? <InventoryModule /> : <InventoryList />}
+          </Only>
+        } />
+        <Route path="/inventory/new" element={<Only roles={['inventory']}><ItemForm /></Only>} />
+        <Route path="/inventory/:id/edit" element={<Only roles={['inventory']}><ItemForm /></Only>} />
+        <Route path="/inventory/stock-in" element={<Only roles={['inventory']}><StockForm type="in" /></Only>} />
+        <Route path="/inventory/stock-out" element={<Only roles={['inventory']}><StockForm type="out" /></Only>} />
+        <Route path="/stock-management" element={<Only roles={['inventory']}><StockManagement /></Only>} />
+        <Route path="/inventory/low" element={
+          <Only roles={['inventory', 'owner']}>
+            <Navigate to="/inventory?tab=overview&low=1" replace />
+          </Only>
+        } />
+        <Route path="/stock-history" element={
+          <Only roles={['inventory', 'owner']}>
+            {user.role === 'owner' ? <Navigate to="/inventory?tab=history" replace /> : <StockHistory />}
+          </Only>
+        } />
+
+        {/* Owner */}
+        <Route path="/inventory-overview" element={<Only roles={['owner']}><Navigate to="/inventory?tab=overview" replace /></Only>} />
+        <Route path="/reports" element={<Navigate to="/dashboard?tab=analytics" replace />} />
+        <Route path="/users" element={<Only roles={['owner']}><Users /></Only>} />
+        <Route path="/menu-management" element={<Only roles={['owner', 'kitchen']}><MenuManagement /></Only>} />
+
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      </Route>
+    </Routes>
+  )
+}
