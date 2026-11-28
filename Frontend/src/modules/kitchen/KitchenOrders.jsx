@@ -12,7 +12,6 @@ export default function KitchenOrders() {
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedStatus = searchParams.get('status')
   const activeStatus = ORDER_STAGES.some((stage) => stage.status === requestedStatus) ? requestedStatus : 'sent'
-  const activeStage = ORDER_STAGES.find((stage) => stage.status === activeStatus)
 
   const toolbar = (
     <div className="stock-tabs kitchen-status-tabs" role="tablist" aria-label="Filter orders by status">

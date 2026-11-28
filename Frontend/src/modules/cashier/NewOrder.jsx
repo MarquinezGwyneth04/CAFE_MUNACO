@@ -69,7 +69,7 @@ export default function NewOrder() {
       ...item,
       ...(saved ? { name: saved.item_name, price: saved.unit_price } : {}),
       retainedUnavailable: true,
-      stockUnavailable: Boolean(item.has_recipe) && !Boolean(item.inventory_available),
+      stockUnavailable: Boolean(item.has_recipe) && !item.inventory_available,
     }
   }).filter(Boolean)
   const total = lines.reduce((sum, m) => sum + m.price * cart[m.id].qty, 0)
@@ -124,7 +124,7 @@ export default function NewOrder() {
         try {
           await api(`/orders/${res.id}/payment`, { method: 'POST', body: { method: paymentMethod } })
           await api(`/orders/${res.id}/send`, { method: 'POST' })
-        } catch (e) {
+        } catch {
           navigate(`/orders/${res.id}`)
           return
         }
