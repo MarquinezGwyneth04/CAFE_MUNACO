@@ -9,10 +9,22 @@ export const KITCHEN_VISIBLE_STATUSES = ['sent', 'preparing', 'ready', 'served']
 
 const NEEDS_SCHEDULE = ['reservation', 'buffet', 'birthday', 'special_event', 'advance_order'];
 
+const TRANSITIONS = {
+  kitchen: { sent: 'preparing', preparing: 'ready' },
+  cashier: { ready: 'served' },
+};
 
 export function isKitchenVisibleStatus(status) {
   return KITCHEN_VISIBLE_STATUSES.includes(status);
 }
+
+// [WBS 1.2.2] Enforce cashier serving and cancellation transitions.
+
+export function getAllowedOrderTransition(role, currentStatus) {
+  return TRANSITIONS[role]?.[currentStatus];
+}
+
+
 
 // Reads the form, checks it, and rebuilds item lines using the real menu prices.
 // [WBS 1.1.1] Validate order fields, menu prices, availability, and scheduled times.
