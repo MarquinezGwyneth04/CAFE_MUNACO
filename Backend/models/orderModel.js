@@ -1,4 +1,5 @@
-
+// [WBS 1.1.1] Persist order items as part of cashier order creation and editing.
+// [WBS 1.2.1] Retrieve order line items for shared order details.
 import { pool } from '../config/db.js';
 
 // Shared order projection used by cashier, kitchen, and owner order reads.
@@ -9,9 +10,6 @@ export const ORDER_SELECT = `
   JOIN users cu ON cu.id = o.created_by
   LEFT JOIN users ku ON ku.id = o.prepared_by`;
 
-// WBS 1.1.1 cashier order creation and editing.
-
-
 export async function findMenuItemsByIds(ids, db = pool) {
   return (await db.query(
     `SELECT m.id, m.name, m.price, m.is_available,
@@ -21,10 +19,23 @@ export async function findMenuItemsByIds(ids, db = pool) {
   ))[0];
 }
 
+export async function loadOrderItems(orderIds, db = pool) {
+  if (!orderIds.length) return new Map();
+  const [rows] = await db.query(
+    'SELECT id, order_id, menu_item_id, item_name, quantity, unit_price, notes FROM order_items WHERE order_id IN (?) ORDER BY id',
+    [orderIds]
+  );
+  const map = new Map();
+  for (const row of rows) {
+    if (!map.has(row.order_id)) map.set(row.order_id, []);
+    map.get(row.order_id).push(row);
+  }
+  return map;
+}
+
 export async function replaceOrderItems(conn, orderId, items) {
   await conn.query('DELETE FROM order_items WHERE order_id = ?', [orderId]);
   await conn.query('INSERT INTO order_items (order_id, menu_item_id, item_name, quantity, unit_price, notes) VALUES ?', [
     items.map((i) => [orderId, i.menu_item_id, i.item_name, i.quantity, i.unit_price, i.notes]),
   ]);
 }
-
