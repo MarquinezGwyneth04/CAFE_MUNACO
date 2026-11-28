@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useFetch } from '../../hooks.js'
 import { api, qs } from '../../services/api.js'
 import {
@@ -15,11 +15,15 @@ import Icon from '../../components/Icon.jsx'
 import ActionMenu from '../../components/ActionMenu.jsx'
 import ItemForm from './ItemForm.jsx'
 
-// Shared inventory list and management functionality.
-// [WBS 1 and 2] Retain shared inventory-related functionality.
-// [WBS 3.1.1] Implement inventory item creation, updating, and deletion.
+// [WBS 1 and 2] Shared inventory management and retrieval.
+// [WBS 3.1.1] Create, update, delete, and retrieve inventory items.
+// [WBS 3.2.1] Access stock-in and stock-out operations.
+// [WBS 3.2.2] Support inventory movement tracking.
+// [WBS 3.2.3] Support recipe-based inventory usage and stock deductions.
 
 export default function InventoryList({ embedded = false }) {
+  const [params] = useSearchParams()
+
   const [q, setQ] = useState('')
   const [category, setCategory] = useState('')
   const [fresh, setFresh] = useState(false)
@@ -36,19 +40,17 @@ export default function InventoryList({ embedded = false }) {
     { poll: 30000 }
   )
 
+  const lowCount =
+    data?.filter((i) => i.stock_status !== 'ok').length ?? 0
+
   async function removeItem(item) {
-    if (!window.confirm(Delete "${item.name}" from inventory?)) {
-      return
-    }
+    if (!window.confirm(Delete "${item.name}" from inventory?)) return
 
     setActionError('')
     setDeletingId(item.id)
 
     try {
-      await api(/inventory/${item.id}, {
-        method: 'DELETE',
-      })
-
+      await api(/inventory/${item.id}, { method: 'DELETE' })
       reload()
     } catch (err) {
       setActionError(err.message)
@@ -143,9 +145,7 @@ export default function InventoryList({ embedded = false }) {
                       className="inventory-more"
                       triggerClassName="icon-button"
                       menuClassName="inventory-action-menu"
-                      trigger={
-                        <Icon name="moreVertical" size={19} />
-                      }
+                      trigger={<Icon name="moreVertical" size={19} />}
                     >
                       <Link
                         className="inventory-action-option"
@@ -178,9 +178,7 @@ export default function InventoryList({ embedded = false }) {
                         onClick={() => removeItem(i)}
                       >
                         <Icon name="trash" size={16} />
-                        {deletingId === i.id
-                          ? 'Deleting...'
-                          : 'Delete'}
+                        {deletingId === i.id ? 'Deleting...' : 'Delete'}
                       </button>
                     </ActionMenu>
                   </div>
@@ -198,6 +196,7 @@ export default function InventoryList({ embedded = false }) {
       {!embedded && (
         <PageHeader
           title="Inventory Management"
+          subtitle="View and manage inventory items and stock quantities."
         >
           <button
             className="btn btn-primary"
@@ -209,9 +208,12 @@ export default function InventoryList({ embedded = false }) {
       )}
 
       <div className="stats">
+        <StatCard label="Total Items" value={data?.length ?? '–'} />
+
         <StatCard
-          label="Total Items"
-          value={data?.length ?? '–'}
+          label="Low or out of stock"
+          value={lowCount}
+          tone={lowCount ? 'warn' : ''}
         />
 
         <StatCard
@@ -236,7 +238,6 @@ export default function InventoryList({ embedded = false }) {
           aria-label="Category"
         >
           <option value="">All categories</option>
-
           {INVENTORY_CATEGORIES.map((c) => (
             <option key={c}>{c}</option>
           ))}
