@@ -7,15 +7,20 @@ import Icon from '../../components/Icon.jsx'
 import { ORDER_TYPES, dateTime, timeAgo, qty } from '../../utils.js'
 
 // [WBS 2.1.1] Display incoming, preparing, and ready orders.
+// [WBS 2.1.2] Implement order preparation status updates.
 export default function KitchenQueue({ status, title, empty, history, toolbar }) {
   const navigate = useNavigate()
-  const { data, error, loading } = useFetch(
+
+  const { data, error, loading, reload } = useFetch(
     `/orders?status=${status}&items=1&sort=oldest`,
     { poll: 10000 }
   )
 
+  const [actionError, setActionError] = useState('')
+  const [updatingOrderId, setUpdatingOrderId] = useState(null)
   const [expandedOrders, setExpandedOrders] = useState({})
   const [visibleItemCounts, setVisibleItemCounts] = useState({})
+
   const ticketRefs = useRef(new Map())
   const ticketGridRef = useRef(null)
 
@@ -50,6 +55,7 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
         measureList.style.width = `${list.clientWidth}px`
 
         const listTop = list.getBoundingClientRect().top
+
         const availableHeight =
           anchor.getBoundingClientRect().top -
           listTop -
@@ -96,13 +102,35 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
     return () => observer.disconnect()
   }, [data, expandedOrders])
 
+  // [WBS 2.1.2] Update order preparation status.
+  async function move(order, next) {
+    if (updatingOrderId) return
+
+    setActionError('')
+    setUpdatingOrderId(order.id)
+
+    try {
+      await api(`/orders/${order.id}/status`, {
+        method: 'PATCH',
+        body: { status: next },
+      })
+
+      reload()
+    } catch (e) {
+      setActionError(e.message)
+      reload()
+    } finally {
+      setUpdatingOrderId(null)
+    }
+  }
+
   return (
     <>
       <PageHeader title={title} />
 
       {toolbar}
 
-      <ErrorBox message={error} />
+      <ErrorBox message={error || actionError} />
 
       {loading && !data ? (
         <Loading />
@@ -247,6 +275,32 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
                   <strong>Special request</strong>
                   <p>{o.special_requests}</p>
                 </div>
+              )}
+
+              {/* Start preparing */}
+              {status === 'sent' && (
+                <button
+                  className="btn btn-primary wide ticket-action"
+                  disabled={updatingOrderId !== null}
+                  onClick={() => move(o, 'preparing')}
+                >
+                  {updatingOrderId === o.id
+                    ? 'Updating...'
+                    : 'Start preparing'}
+                </button>
+              )}
+
+              {/* Mark as ready */}
+              {status === 'preparing' && (
+                <button
+                  className="btn btn-primary wide ticket-action"
+                  disabled={updatingOrderId !== null}
+                  onClick={() => move(o, 'ready')}
+                >
+                  {updatingOrderId === o.id
+                    ? 'Updating...'
+                    : 'Mark as ready'}
+                </button>
               )}
 
               {status === 'ready' && (
