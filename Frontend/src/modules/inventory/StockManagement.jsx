@@ -1,24 +1,19 @@
 import { useSearchParams } from 'react-router-dom'
 import { PageHeader } from '../../components/ui.jsx'
 import StockForm from './StockForm.jsx'
+import StockHistory from './StockHistory.jsx'
 
 const TABS = [
   { id: 'in', label: 'Stock In' },
   { id: 'out', label: 'Stock Out' },
+  { id: 'history', label: 'Stock History' },
 ]
 
-// [WBS 1 and 2] Preserve shared application workflows.
-// [WBS 3.1.1] Support inventory item management workflows.
 // [WBS 3.2.1] Record stock-in and stock-out.
-
+// [WBS 3.2.2] Display stock movement history.
 export default function StockManagement() {
   const [params, setParams] = useSearchParams()
-
-  const activeTab = TABS.some(
-    (tab) => tab.id === params.get('tab')
-  )
-    ? params.get('tab')
-    : 'in'
+  const activeTab = TABS.some((tab) => tab.id === params.get('tab')) ? params.get('tab') : 'in'
 
   function selectTab(tab) {
     const next = new URLSearchParams(params)
@@ -29,12 +24,7 @@ export default function StockManagement() {
   return (
     <>
       <PageHeader title="Stock Management" />
-
-      <div
-        className="stock-tabs"
-        role="tablist"
-        aria-label="Stock management"
-      >
+      <div className="stock-tabs" role="tablist" aria-label="Stock management">
         {TABS.map((tab) => (
           <button
             key={tab.id}
@@ -50,23 +40,14 @@ export default function StockManagement() {
           </button>
         ))}
       </div>
-
-      <section
-        id="stock-panel-in"
-        role="tabpanel"
-        aria-labelledby="stock-tab-in"
-        hidden={activeTab !== 'in'}
-      >
+      <section id="stock-panel-in" role="tabpanel" aria-labelledby="stock-tab-in" hidden={activeTab !== 'in'}>
         <StockForm type="in" embedded />
       </section>
-
-      <section
-        id="stock-panel-out"
-        role="tabpanel"
-        aria-labelledby="stock-tab-out"
-        hidden={activeTab !== 'out'}
-      >
+      <section id="stock-panel-out" role="tabpanel" aria-labelledby="stock-tab-out" hidden={activeTab !== 'out'}>
         <StockForm type="out" embedded />
+      </section>
+      <section id="stock-panel-history" role="tabpanel" aria-labelledby="stock-tab-history" hidden={activeTab !== 'history'}>
+        <StockHistory embedded />
       </section>
     </>
   )
