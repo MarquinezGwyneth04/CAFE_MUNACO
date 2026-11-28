@@ -4,7 +4,6 @@ import { assertMenuOrderStock } from './orderInventoryService.js';
 import { pool } from '../config/db.js';
 
 export const ORDER_STATUSES = ['pending', 'sent', 'preparing', 'ready', 'served', 'cancelled'];
-
 export const ORDER_TYPES = [
   'dine_in',
   'takeout',
@@ -20,6 +19,7 @@ export const KITCHEN_VISIBLE_STATUSES = ['sent', 'preparing', 'ready', 'served']
 const NEEDS_SCHEDULE = ['reservation', 'buffet', 'birthday', 'special_event', 'advance_order'];
 
 const TRANSITIONS = {
+  kitchen: { sent: 'preparing', preparing: 'ready' },
   cashier: { ready: 'served' },
 };
 
@@ -27,7 +27,6 @@ export function isKitchenVisibleStatus(status) {
   return KITCHEN_VISIBLE_STATUSES.includes(status);
 }
 
-// [WBS 1.2.2] Enforce cashier serving transitions.
 export function getAllowedOrderTransition(role, currentStatus) {
   return TRANSITIONS[role]?.[currentStatus];
 }
@@ -94,13 +93,11 @@ export async function validateOrder(body, preservedUnavailable = new Map(), db =
   }
 
   const guests = isBlank(body.guests) ? null : Number(body.guests);
-
   if (guests !== null && (!Number.isInteger(guests) || guests < 1 || guests > 500)) {
     throw httpError(400, 'Number of guests must be a whole number from 1 to 500.');
   }
 
   const lines = Array.isArray(body.items) ? body.items : [];
-
   if (!lines.length) {
     throw httpError(400, 'Add at least one item to the order.');
   }
@@ -113,7 +110,6 @@ export async function validateOrder(body, preservedUnavailable = new Map(), db =
     const m = menuById.get(Number(l.menu_item_id));
     const quantity = Number(l.quantity);
     const notes = isBlank(l.notes) ? null : String(l.notes).trim().slice(0, 255);
-
     if (!m) {
       const preserved = preservedUnavailable.get(`row:${Number(l.existing_item_id)}`);
 
@@ -159,7 +155,6 @@ export async function validateOrder(body, preservedUnavailable = new Map(), db =
       notes,
     };
   });
-
   await assertMenuOrderStock(items, db);
 
   return {
