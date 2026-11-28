@@ -2,10 +2,16 @@ import { Router } from 'express';
 import { getOrderHandlerChain } from '../controllers/orderController.js';
 
 const router = Router();
+<<<<<<< HEAD
+
 // [WBS 1.2.1] Display order list and order details.
 // [WBS 2.1.1] Display kitchen-visible orders without prices or payment data.
 router.get('/', ...getOrderHandlerChain('get', '/'));
 router.get('/:id', ...getOrderHandlerChain('get', '/:id'));
-router.post('/:id/cancel', ...getOrderHandlerChain('post', '/:id/cancel'));
+=======
+// Shared reads/cancellations for WBS 1.2.1
+router.get('/', ...getOrderHandlerChain('get', '/'));
+
+>>>>>>> bueno/main
 
 export default router;

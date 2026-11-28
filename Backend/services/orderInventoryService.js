@@ -1,4 +1,4 @@
-/ Shared by cashier validation/sending, kitchen preparation, inventory, and owner cancellation.
+// Shared by cashier validation/sending, kitchen preparation, inventory, and owner cancellation.
 // [WBS 1.1.2] Recheck stock and snapshot recipes before sending paid orders.
 // [WBS 2.1.2] Deduct snapshotted ingredients when preparation starts.
 // [WBS 3.2.3] Convert, deduct, restock, and record ordered-item ingredients.
@@ -44,7 +44,7 @@ export async function getMenuInventoryAvailability(menuItems, db) {
     );
     const required = roundStockQuantity(convertedRequired);
     if (convertedRequired === null || !Number.isFinite(required) || required <= 0) {
-      throw httpError(409, The recipe unit for ${row.ingredient_name} is incompatible with its inventory unit.);
+      throw httpError(409, `The recipe unit for ${row.ingredient_name} is incompatible with its inventory unit.`);
     }
 
     const itemAvailability = availability.get(Number(row.menu_item_id));
@@ -106,7 +106,7 @@ export async function assertMenuOrderStock(orderItems, db) {
     if (!stock || Number(stock.current_stock) < requirement.quantity_required) {
       throw httpError(
         409,
-        Not enough ${requirement.ingredient_name} to complete this order. Required: ${requirement.quantity_required} ${requirement.inventory_unit}; available: ${stock?.current_stock ?? 0} ${requirement.inventory_unit}.,
+        `Not enough ${requirement.ingredient_name} to complete this order. Required: ${requirement.quantity_required} ${requirement.inventory_unit}; available: ${stock?.current_stock ?? 0} ${requirement.inventory_unit}.`,
       );
     }
   }
@@ -124,7 +124,7 @@ export function buildIngredientRequirements(orderItems, recipeRows) {
   for (const orderItem of orderItems) {
     const rows = rowsByOrderItem.get(Number(orderItem.id)) || [];
     if (!rows.length) {
-      throw httpError(409, The saved ingredient recipe for ${orderItem.item_name} is missing. Contact an owner before continuing this order.);
+      throw httpError(409, `The saved ingredient recipe for ${orderItem.item_name} is missing. Contact an owner before continuing this order.`);
     }
 
     for (const row of rows) {
@@ -132,7 +132,7 @@ export function buildIngredientRequirements(orderItems, recipeRows) {
       const orderQuantity = Number(row.order_quantity);
       if (!Number.isFinite(recipeQuantity) || recipeQuantity <= 0 ||
           !Number.isInteger(orderQuantity) || orderQuantity <= 0) {
-        throw httpError(409, The saved ingredient recipe for ${orderItem.item_name} is invalid.);
+        throw httpError(409, `The saved ingredient recipe for ${orderItem.item_name} is invalid.`);
       }
 
       const used = convertUnitQuantity(
@@ -141,23 +141,23 @@ export function buildIngredientRequirements(orderItems, recipeRows) {
         row.inventory_unit,
       );
       if (used === null || !Number.isFinite(used) || used <= 0) {
-        throw httpError(409, The recipe unit for ${row.ingredient_name} is incompatible with its saved inventory unit.);
+        throw httpError(409, `The recipe unit for ${row.ingredient_name} is incompatible with its saved inventory unit.`);
       }
 
       const roundedUsed = roundStockQuantity(used);
       if (roundedUsed <= 0) {
-        throw httpError(409, The recipe quantity for ${row.ingredient_name} is too small to track in inventory.);
+        throw httpError(409, `The recipe quantity for ${row.ingredient_name} is too small to track in inventory.`);
       }
 
       const ingredientId = Number(row.ingredient_id);
       const existing = requiredByIngredient.get(ingredientId);
       if (existing && existing.inventory_unit !== row.inventory_unit) {
-        throw httpError(409, The saved inventory unit for ${row.ingredient_name} is inconsistent across this order.);
+        throw httpError(409, `The saved inventory unit for ${row.ingredient_name} is inconsistent across this order.`);
       }
 
       const total = roundStockQuantity((existing?.quantity_required || 0) + roundedUsed);
       if (!Number.isFinite(total) || total > MAX_STOCK_QUANTITY) {
-        throw httpError(409, The required quantity for ${row.ingredient_name} exceeds the supported inventory range.);
+        throw httpError(409, `The required quantity for ${row.ingredient_name} exceeds the supported inventory range.`);
       }
       requiredByIngredient.set(ingredientId, {
         ingredient_id: ingredientId,
@@ -213,7 +213,7 @@ export async function snapshotOrderRecipe(conn, orderId) {
   for (const orderItem of orderItems) {
     const recipe = recipeByMenuItem.get(orderItem.menu_item_id) || [];
     if (!recipe.length) {
-      throw httpError(409, ${orderItem.item_name} has no saved ingredients. Add a recipe before sending this order.);
+      throw httpError(409, `${orderItem.item_name} has no saved ingredients. Add a recipe before sending this order.`);
     }
     for (const row of recipe) {
       snapshotRows.push([
@@ -242,7 +242,7 @@ export async function snapshotOrderRecipe(conn, orderId) {
     if (Number(stock.quantity) < requirement.quantity_required) {
       throw httpError(
         409,
-        Not enough ${stock.name} to send this order. Required: ${requirement.quantity_required} ${stock.unit}; available: ${stock.quantity} ${stock.unit}.,
+        `Not enough ${stock.name} to send this order. Required: ${requirement.quantity_required} ${stock.unit}; available: ${stock.quantity} ${stock.unit}.`,
       );
     }
   }
@@ -283,7 +283,7 @@ async function lockInventory(conn, orderId, requirements) {
   for (const requirement of requirements) {
     const stock = stockById.get(requirement.ingredient_id);
     if (!stock || stock.unit !== requirement.inventory_unit) {
-      throw httpError(409, The inventory unit for ${requirement.ingredient_name} changed after order ${orderId} was sent. Contact an owner.);
+      throw httpError(409, `The inventory unit for ${requirement.ingredient_name} changed after order ${orderId} was sent. Contact an owner.`);
     }
   }
   return stockById;
@@ -299,7 +299,7 @@ export async function deductOrderIngredients(conn, order, userId) {
     if (Number(stock.quantity) < requirement.quantity_required) {
       throw httpError(
         409,
-        Not enough ${stock.name} to prepare this order. Required: ${requirement.quantity_required} ${stock.unit}; available: ${stock.quantity} ${stock.unit}.,
+        `Not enough ${stock.name} to prepare this order. Required: ${requirement.quantity_required} ${stock.unit}; available: ${stock.quantity} ${stock.unit}.`,
       );
     }
   }
@@ -317,7 +317,7 @@ export async function deductOrderIngredients(conn, order, userId) {
     await logActivity(
       userId,
       'Stock out',
-      ${stock.name}: ${requirement.quantity_required} ${stock.unit} used to prepare ${order.order_no},
+      `${stock.name}: ${requirement.quantity_required} ${stock.unit} used to prepare ${order.order_no}`,
       conn,
     );
   }
@@ -344,7 +344,7 @@ export async function restockOrderIngredients(conn, order, userId) {
     await logActivity(
       userId,
       'Stock in',
-      ${stock.name}: ${requirement.quantity_required} ${stock.unit} restocked from cancelled ${order.order_no},
+      `${stock.name}: ${requirement.quantity_required} ${stock.unit} restocked from cancelled ${order.order_no}`,
       conn,
     );
   }
