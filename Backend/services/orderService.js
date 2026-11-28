@@ -74,24 +74,24 @@ export async function validateOrder(body, preservedUnavailable = new Map(), db =
     const quantity = Number(l.quantity);
     const notes = isBlank(l.notes) ? null : String(l.notes).trim().slice(0, 255);
     if (!m) {
-      const preserved = preservedUnavailable.get(row:${Number(l.existing_item_id)});
+      const preserved = preservedUnavailable.get(`row:${Number(l.existing_item_id)}`);
       if (!preserved || preserved.menu_item_id !== null || preserved.quantity !== quantity || (preserved.notes || null) !== notes) {
         throw httpError(400, 'One of the items is not on the menu. Remove it or replace it before saving.');
       }
       return preserved;
     }
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 999) {
-      throw httpError(400, Quantity for ${m.name} must be a whole number from 1 to 999.);
+      throw httpError(400, `Quantity for ${m.name} must be a whole number from 1 to 999.`);
     }
     if (!m.is_available) {
       const preserved = preservedUnavailable.get(m.id);
       if (!preserved || preserved.quantity !== quantity || (preserved.notes || null) !== notes) {
-        throw httpError(400, ${m.name} is no longer available. Remove it or replace it before saving.);
+        throw httpError(400, `${m.name} is no longer available. Remove it or replace it before saving.`);
       }
       return { ...preserved, menu_item_id: m.id };
     }
     if (!m.has_recipe) {
-      throw httpError(409, ${m.name} has no inventory recipe yet. Ask an owner to finish its recipe before ordering.);
+      throw httpError(409, `${m.name} has no inventory recipe yet. Ask an owner to finish its recipe before ordering.`);
     }
     return {
       menu_item_id: m.id,
@@ -116,4 +116,3 @@ export async function validateOrder(body, preservedUnavailable = new Map(), db =
     total: items.reduce((sum, i) => sum + i.quantity * i.unit_price, 0),
   };
 }
-
