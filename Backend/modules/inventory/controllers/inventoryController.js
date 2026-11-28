@@ -19,8 +19,8 @@ const CATEGORIES = [
   'Other',
 ];
 
-// Inventory staff and kitchen can access shared inventory information.
-// Owner access is excluded from this combination.
+// Shared inventory access for inventory staff and kitchen.
+// Owner access is excluded because it belongs to WBS 4.3.2.
 const READERS = ['inventory', 'kitchen'];
 
 const num = (v, label) => {
@@ -40,9 +40,8 @@ const status = (item) =>
       ? 'low'
       : 'ok';
 
-// [WBS 1 and 2] Shared inventory listing and retrieval.
-// [WBS 3.1.1] Support inventory item management.
-
+// [WBS 1 and 2] Shared inventory retrieval.
+// [WBS 3.1.1] Retrieve inventory items.
 router.get(
   '/',
   requireRole(...READERS),
@@ -71,10 +70,12 @@ router.get(
       params
     );
 
-    res.json(rows.map((r) => ({
-      ...r,
-      stock_status: status(r),
-    })));
+    res.json(
+      rows.map((r) => ({
+        ...r,
+        stock_status: status(r),
+      }))
+    );
   })
 );
 
@@ -107,10 +108,14 @@ router.post(
     const b = req.body || {};
     const name = String(b.name || '').trim();
 
-    if (!name) throw httpError(400, 'Enter the item name.');
+    if (!name) {
+      throw httpError(400, 'Enter the item name.');
+    }
+
     if (!CATEGORIES.includes(b.category)) {
       throw httpError(400, 'Choose a category.');
     }
+
     if (isBlank(b.unit)) {
       throw httpError(400, 'Choose a unit.');
     }
@@ -134,7 +139,10 @@ router.post(
       );
 
       if (dup.length) {
-        throw httpError(409, "${name}" is already in the inventory list.);
+        throw httpError(
+          409,
+          "${name}" is already in the inventory list.
+        );
       }
 
       const [result] = await conn.query(
@@ -169,7 +177,9 @@ router.post(
 
       await conn.commit();
 
-      res.status(201).json({ id: result.insertId });
+      res.status(201).json({
+        id: result.insertId,
+      });
     } catch (err) {
       await conn.rollback();
       throw err;
@@ -188,15 +198,22 @@ router.put(
     const b = req.body || {};
     const name = String(b.name || '').trim();
 
-    if (!name) throw httpError(400, 'Enter the item name.');
+    if (!name) {
+      throw httpError(400, 'Enter the item name.');
+    }
+
     if (!CATEGORIES.includes(b.category)) {
       throw httpError(400, 'Choose a category.');
     }
+
     if (isBlank(b.unit)) {
       throw httpError(400, 'Choose a unit.');
     }
 
-    const reorder_level = num(b.reorder_level, 'Reorder level');
+    const reorder_level = num(
+      b.reorder_level,
+      'Reorder level'
+    );
 
     const conn = await pool.getConnection();
 
@@ -204,7 +221,10 @@ router.put(
       await conn.beginTransaction();
 
       const [[existing]] = await conn.query(
-        'SELECT id, unit FROM inventory_items WHERE id = ? FOR UPDATE',
+        `SELECT id, unit
+         FROM inventory_items
+         WHERE id = ?
+         FOR UPDATE`,
         [req.params.id]
       );
 
@@ -245,12 +265,17 @@ router.put(
       }
 
       const [dup] = await conn.query(
-        'SELECT id FROM inventory_items WHERE name = ? AND id <> ?',
+        `SELECT id
+         FROM inventory_items
+         WHERE name = ? AND id <> ?`,
         [name, req.params.id]
       );
 
       if (dup.length) {
-        throw httpError(409, "${name}" is already in the inventory list.);
+        throw httpError(
+          409,
+          "${name}" is already in the inventory list.
+        );
       }
 
       await conn.query(
@@ -297,7 +322,10 @@ router.delete(
       await conn.beginTransaction();
 
       const [[existing]] = await conn.query(
-        'SELECT id, name FROM inventory_items WHERE id = ? FOR UPDATE',
+        `SELECT id, name
+         FROM inventory_items
+         WHERE id = ?
+         FOR UPDATE`,
         [req.params.id]
       );
 
@@ -371,7 +399,7 @@ router.delete(
   })
 );
 
-// [WBS 1 and 2] Shared stock movement functionality.
+// [WBS 3.2.1] Record stock-in and stock-out.
 async function moveStock(req, res, type) {
   const b = req.body || {};
   const quantity = num(b.quantity, 'Quantity');
@@ -381,7 +409,10 @@ async function moveStock(req, res, type) {
   }
 
   if (type === 'out' && isBlank(b.reason)) {
-    throw httpError(400, 'Choose a reason for removing this stock.');
+    throw httpError(
+      400,
+      'Choose a reason for removing this stock.'
+    );
   }
 
   const conn = await pool.getConnection();
@@ -389,6 +420,7 @@ async function moveStock(req, res, type) {
   try {
     await conn.beginTransaction();
 
+    // Lock the item so simultaneous stock changes cannot conflict.
     const [rows] = await conn.query(
       'SELECT * FROM inventory_items WHERE id = ? FOR UPDATE',
       [req.params.id]
@@ -408,7 +440,8 @@ async function moveStock(req, res, type) {
     }
 
     const balance = num(
-      Number(item.quantity) + (type === 'in' ? quantity : -quantity),
+      Number(item.quantity) +
+        (type === 'in' ? quantity : -quantity),
       'Quantity'
     );
 
@@ -418,7 +451,10 @@ async function moveStock(req, res, type) {
     );
 
     if (type === 'in') {
-      await makeStockedMenuItemsAvailable([item.id], conn);
+      await makeStockedMenuItemsAvailable(
+        [item.id],
+        conn
+      );
     }
 
     await conn.query(
@@ -459,7 +495,10 @@ async function moveStock(req, res, type) {
       item: {
         ...item,
         quantity: balance,
-        stock_status: status({ ...item, quantity: balance }),
+        stock_status: status({
+          ...item,
+          quantity: balance,
+        }),
       },
     });
   } catch (err) {
