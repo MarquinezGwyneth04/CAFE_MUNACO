@@ -22,8 +22,7 @@ const router = Router();
 // Shared order implementation used by cashier, kitchen, and owner workflows.
 // [WBS 1.2.1] Display order list and order details.
 // [WBS 2.1.1] Display kitchen-visible orders without prices or payment data.
-
-// [WBS 1.2.1] Display order list and order details.
+// [WBS 4.3.1] Provide owner order monitoring.
 // ---------------------------------------------------------------- list
 // ?status=sent,preparing  ?q=search  ?type=dine_in  ?items=1 (include item lines)  ?sort=oldest
 router.get(
@@ -76,8 +75,7 @@ router.get(
 );
 
 // [WBS 1.2.1] Display order list and order details.
-// [WBS 2.1.1] Display kitchen-visible orders without prices or payment data.
-
+// [WBS 4.3.1] Provide owner order monitoring.
 // ---------------------------------------------------------------- one order
 router.get(
   '/:id',
@@ -85,13 +83,10 @@ router.get(
   wrap(async (req, res) => {
     const [rows] = await pool.query(`${ORDER_SELECT} WHERE o.id = ?`, [req.params.id]);
     const order = rows[0];
-
     if (!order || (req.user.role === 'kitchen' && !isKitchenVisibleStatus(order.status))) {
       throw httpError(404, 'Order not found.');
     }
-
     order.items = (await loadOrderItems([order.id])).get(order.id) || [];
-
     const [[cancellation]] = await pool.query(
       `SELECT c.reason, c.payment_resolution, c.inventory_resolution, c.previous_status,
               c.created_at, u.full_name AS cancelled_by_name
@@ -99,12 +94,12 @@ router.get(
       [order.id]
     );
     order.cancellation = cancellation || null;
-
     res.json(stripOrderPrices(order, req.user.role));
   })
 );
 
 // [WBS 1.2.2] Implement cashier cancellation of unpaid pending drafts.
+// [WBS 4.3.1] Monitor and cancel orders with payment and inventory resolutions.
 // ---------------------------------------------------------------- cancel / void
 router.post(
   '/:id/cancel',
