@@ -16,10 +16,10 @@ import StockForm from './modules/inventory/StockForm.jsx'
 import StockHistory from './modules/inventory/StockHistory.jsx'
 import InventoryModule from './modules/inventory/InventoryModule.jsx'
 import StockManagement from './modules/inventory/StockManagement.jsx'
-import Users from './modules/owner/User.jsx'
+import Users from './modules/owner/Users.jsx'
 import MenuManagement from './modules/kitchen/MenuManagement.jsx'
 
-// Implement role-based access.
+// [WBS 5.1.2] Implement role-based access.
 // Only lets the listed roles open a page (the server checks again for every request)
 function Only({ roles, children }) {
   const { user } = useAuth()
