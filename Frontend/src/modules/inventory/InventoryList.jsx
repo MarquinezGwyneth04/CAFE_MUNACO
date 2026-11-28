@@ -2,46 +2,32 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useFetch } from '../../hooks.js'
 import { api, qs } from '../../services/api.js'
-import {
-  Empty,
-  ErrorBox,
-  Loading,
-  PageHeader,
-  StatCard,
-  StockBadge,
-} from '../../components/ui.jsx'
+import { Empty, ErrorBox, Loading, PageHeader, StatCard, StockBadge } from '../../components/ui.jsx'
 import { INVENTORY_CATEGORIES, dateTime, qty } from '../../utils.js'
 import Icon from '../../components/Icon.jsx'
 import ActionMenu from '../../components/ActionMenu.jsx'
 import ItemForm from './ItemForm.jsx'
 
-// [WBS 1 and 2] Shared inventory management and retrieval.
-// [WBS 3.1.1] Create, update, delete, and retrieve inventory items.
-// [WBS 3.2.1] Access stock-in and stock-out operations.
-// [WBS 3.2.2] Support inventory movement tracking.
-// [WBS 3.2.3] Support recipe-based inventory usage and stock deductions.
-
+// [WBS 3.1.1] Implement inventory item create, update, and delete.
+// [WBS 3.3.1] Display low-stock items and inventory dashboard.
 export default function InventoryList({ embedded = false }) {
   const [params] = useSearchParams()
-
   const [q, setQ] = useState('')
   const [category, setCategory] = useState('')
   const [fresh, setFresh] = useState(false)
+  const [low, setLow] = useState(() => params.get('low') === '1')
   const [showAddItem, setShowAddItem] = useState(false)
   const [actionError, setActionError] = useState('')
   const [deletingId, setDeletingId] = useState(null)
 
-  const { data, error, loading, reload } = useFetch(
-    `/inventory${qs({
-      q,
-      category,
-      fresh: fresh ? '1' : '',
-    })}`,
-    { poll: 30000 }
-  )
+  const { data, error, loading, reload } = useFetch(`/inventory${qs({
+    q,
+    category,
+    fresh: fresh ? '1' : '',
+    low: low ? '1' : '',
+  })}`, { poll: 30000 })
 
-  const lowCount =
-    data?.filter((i) => i.stock_status !== 'ok').length ?? 0
+  const lowCount = data?.filter((i) => i.stock_status !== 'ok').length ?? 0
 
   async function removeItem(item) {
     if (!window.confirm(Delete "${item.name}" from inventory?)) return
@@ -81,30 +67,21 @@ export default function InventoryList({ embedded = false }) {
               <tr key={i.id}>
                 <td data-label="Item">
                   <div className="inventory-item-cell">
-                    <strong className="inventory-item-name">
-                      {i.name}
-                    </strong>
-
+                    <strong className="inventory-item-name">{i.name}</strong>
                     {Boolean(i.is_fresh) && (
-                      <span className="tag inventory-fresh-mobile">
-                        Fresh
-                      </span>
+                      <span className="tag inventory-fresh-mobile">Fresh</span>
                     )}
                   </div>
                 </td>
 
                 <td data-label="Fresh">
-                  {Boolean(i.is_fresh) ? (
-                    <span className="tag">Fresh</span>
-                  ) : (
-                    <span className="muted">—</span>
-                  )}
+                  {Boolean(i.is_fresh)
+                    ? <span className="tag">Fresh</span>
+                    : <span className="muted">—</span>}
                 </td>
 
                 <td data-label="Category">
-                  <span className="inventory-category">
-                    {i.category}
-                  </span>
+                  <span className="inventory-category">{i.category}</span>
                 </td>
 
                 <td className="num" data-label="On hand">
@@ -112,9 +89,7 @@ export default function InventoryList({ embedded = false }) {
                     <span className="inventory-quantity-value">
                       {qty(i.quantity)}
                     </span>
-                    <span className="inventory-quantity-unit">
-                      {i.unit}
-                    </span>
+                    <span className="inventory-quantity-unit">{i.unit}</span>
                   </span>
                 </td>
 
@@ -123,9 +98,7 @@ export default function InventoryList({ embedded = false }) {
                     <span className="inventory-quantity-value">
                       {qty(i.reorder_level)}
                     </span>
-                    <span className="inventory-quantity-unit">
-                      {i.unit}
-                    </span>
+                    <span className="inventory-quantity-unit">{i.unit}</span>
                   </span>
                 </td>
 
@@ -196,7 +169,6 @@ export default function InventoryList({ embedded = false }) {
       {!embedded && (
         <PageHeader
           title="Inventory Management"
-          subtitle="View and manage inventory items and stock quantities."
         >
           <button
             className="btn btn-primary"
@@ -208,7 +180,7 @@ export default function InventoryList({ embedded = false }) {
       )}
 
       <div className="stats">
-        <StatCard label="Total Items" value={data?.length ?? '–'} />
+        <StatCard label="Total Item" value={data?.length ?? '–'} />
 
         <StatCard
           label="Low or out of stock"
@@ -243,14 +215,36 @@ export default function InventoryList({ embedded = false }) {
           ))}
         </select>
 
-        <label className="inventory-filter-option">
-          <input
-            type="checkbox"
-            checked={fresh}
-            onChange={(e) => setFresh(e.target.checked)}
-          />
-          Fresh products
-        </label>
+        <details className="inventory-filter-dropdown">
+          <summary>
+            Filters
+            {(fresh || low) && (
+              <span className="inventory-filter-count">
+                {Number(fresh) + Number(low)}
+              </span>
+            )}
+          </summary>
+
+          <div className="inventory-filter-menu">
+            <label className="inventory-filter-option">
+              <input
+                type="checkbox"
+                checked={fresh}
+                onChange={(e) => setFresh(e.target.checked)}
+              />
+              Fresh products
+            </label>
+
+            <label className="inventory-filter-option">
+              <input
+                type="checkbox"
+                checked={low}
+                onChange={(e) => setLow(e.target.checked)}
+              />
+              Low stock
+            </label>
+          </div>
+        </details>
       </div>
 
       <ErrorBox message={error || actionError} />
