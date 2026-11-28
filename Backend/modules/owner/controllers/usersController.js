@@ -81,7 +81,10 @@ router.put(
 router.patch(
   '/:id/active',
   wrap(async (req, res) => {
-    const active = req.body?.is_active ? 1 : 0;
+    if (typeof req.body?.is_active !== 'boolean') {
+      throw httpError(400, 'Account status must be a boolean.');
+    }
+    const active = req.body.is_active ? 1 : 0;
     if (Number(req.params.id) === req.user.id && !active) {
       throw httpError(400, 'You cannot deactivate your own account.');
     }
