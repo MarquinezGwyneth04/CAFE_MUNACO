@@ -14,7 +14,7 @@ const READERS = ['inventory', 'owner', 'kitchen'];
 
 const num = (v, label) => {
   const n = Number(v);
-  if (isBlank(v) || !Number.isFinite(n) || n < 0) throw httpError(400, ${label} must be a number, zero or higher.);
+  if (isBlank(v) || !Number.isFinite(n) || n < 0) throw httpError(400, `${label} must be a number, zero or higher.`);
   return Math.round((n + Number.EPSILON) * 1_000_000) / 1_000_000;
 };
 
@@ -30,7 +30,7 @@ router.get(
     const params = [];
     if (req.query.q) {
       where.push('name LIKE ?');
-      params.push(%${req.query.q}%);
+      params.push(`%${req.query.q}%`);
     }
     if (CATEGORIES.includes(req.query.category)) {
       where.push('category = ?');
@@ -40,7 +40,7 @@ router.get(
     if (req.query.low === '1') where.push('quantity <= reorder_level');
 
     const [rows] = await pool.query(
-      SELECT * FROM inventory_items ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY name,
+      `SELECT * FROM inventory_items ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY name`,
       params
     );
     res.json(rows.map((r) => ({ ...r, stock_status: status(r) })));
@@ -78,7 +78,7 @@ router.get(
     }
     if (req.query.q) {
       where.push('i.name LIKE ?');
-      params.push(%${req.query.q}%);
+      params.push(`%${req.query.q}%`);
     }
     const days = Number(req.query.days);
     if (days > 0) {
@@ -126,7 +126,7 @@ router.post(
     try {
       await conn.beginTransaction();
       const [dup] = await conn.query('SELECT id FROM inventory_items WHERE name = ?', [name]);
-      if (dup.length) throw httpError(409, "${name}" is already in the inventory list.);
+      if (dup.length) throw httpError(409, `"${name}" is already in the inventory list.`);
       const [result] = await conn.query(
         'INSERT INTO inventory_items (name, category, unit, quantity, reorder_level, is_fresh) VALUES (?, ?, ?, ?, ?, ?)',
         [name, b.category, String(b.unit).trim(), quantity, reorder_level, b.is_fresh ? 1 : 0]
@@ -137,7 +137,7 @@ router.post(
           [result.insertId, quantity, quantity, req.user.id]
         );
       }
-      await logActivity(req.user.id, 'Item added', ${name} added to inventory, conn);
+      await logActivity(req.user.id, 'Item added', `${name} added to inventory`, conn);
       await conn.commit();
       res.status(201).json({ id: result.insertId });
     } catch (err) {
@@ -180,12 +180,12 @@ router.put(
         if (snapshotted) throw httpError(409, 'This ingredient unit is part of order recipe history and cannot be changed.');
       }
       const [dup] = await conn.query('SELECT id FROM inventory_items WHERE name = ? AND id <> ?', [name, req.params.id]);
-      if (dup.length) throw httpError(409, "${name}" is already in the inventory list.);
+      if (dup.length) throw httpError(409, `"${name}" is already in the inventory list.`);
       await conn.query(
         'UPDATE inventory_items SET name = ?, category = ?, unit = ?, reorder_level = ?, is_fresh = ? WHERE id = ?',
         [name, b.category, String(b.unit).trim(), reorder_level, b.is_fresh ? 1 : 0, req.params.id]
       );
-      await logActivity(req.user.id, 'Item edited', ${name} details updated, conn);
+      await logActivity(req.user.id, 'Item edited', `${name} details updated`, conn);
       await conn.commit();
       res.json({ ok: true });
     } catch (err) {
@@ -219,7 +219,7 @@ router.delete(
         [req.params.id]
       );
       if (recipeUse.count > 0) {
-        throw httpError(409, "${existing.name}" is used in menu recipes. Remove it from those recipes before deleting it.);
+        throw httpError(409, `"${existing.name}" is used in menu recipes. Remove it from those recipes before deleting it.`);
       }
 
       const [[orderRecipeUse]] = await conn.query(
@@ -227,7 +227,7 @@ router.delete(
         [req.params.id],
       );
       if (orderRecipeUse.count > 0) {
-        throw httpError(409, "${existing.name}" is part of order recipe history and cannot be deleted.);
+        throw httpError(409, `"${existing.name}" is part of order recipe history and cannot be deleted.`);
       }
 
       const [[stockUse]] = await conn.query(
@@ -235,11 +235,11 @@ router.delete(
         [req.params.id]
       );
       if (stockUse.count > 0) {
-        throw httpError(409, "${existing.name}" has stock history. It cannot be deleted so that history is preserved.);
+        throw httpError(409, `"${existing.name}" has stock history. It cannot be deleted so that history is preserved.`);
       }
 
       await conn.query('DELETE FROM inventory_items WHERE id = ?', [req.params.id]);
-      await logActivity(req.user.id, 'Item deleted', ${existing.name} deleted from inventory, conn);
+      await logActivity(req.user.id, 'Item deleted', `${existing.name} deleted from inventory`, conn);
       await conn.commit();
       res.json({ ok: true });
     } catch (err) {
@@ -267,7 +267,7 @@ async function moveStock(req, res, type) {
     const item = rows[0];
     if (!item) throw httpError(404, 'Item not found.');
     if (type === 'out' && quantity > item.quantity) {
-      throw httpError(400, Only ${item.quantity} ${item.unit} of ${item.name} left. You cannot remove ${quantity}.);
+      throw httpError(400, `Only ${item.quantity} ${item.unit} of ${item.name} left. You cannot remove ${quantity}.`);
     }
     const balance = num(Number(item.quantity) + (type === 'in' ? quantity : -quantity), 'Quantity');
     await conn.query('UPDATE inventory_items SET quantity = ? WHERE id = ?', [balance, item.id]);
@@ -289,8 +289,8 @@ async function moveStock(req, res, type) {
       req.user.id,
       type === 'in' ? 'Stock in' : 'Stock out',
       type === 'in'
-        ? ${item.name}: ${quantity} ${item.unit} received${b.supplier ? ' from ' + String(b.supplier).trim() : ''}
-        : ${item.name}: ${quantity} ${item.unit} removed (${String(b.reason).trim()}),
+        ? `${item.name}: ${quantity} ${item.unit} received${b.supplier ? ' from ' + String(b.supplier).trim() : ''}`
+        : `${item.name}: ${quantity} ${item.unit} removed (${String(b.reason).trim()})`,
       conn
     );
     await conn.commit();
