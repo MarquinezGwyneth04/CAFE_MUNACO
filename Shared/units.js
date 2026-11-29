@@ -53,6 +53,24 @@ export function areUnitsCompatible(firstUnit, secondUnit) {
   );
 }
 
+export function convertUnitQuantity(quantity, fromUnit, toUnit) {
+  const amount = Number(quantity);
+  if (!Number.isFinite(amount) || !areUnitsCompatible(fromUnit, toUnit)) return null;
+  if (fromUnit === toUnit) return amount;
+
+  const from = UNIT_DEFINITIONS[fromUnit];
+  const to = UNIT_DEFINITIONS[toUnit];
+  if (!from || !to) return null;
+
+  return (amount * from.factor) / to.factor;
+}
+
+export function roundStockQuantity(quantity) {
+  const amount = Number(quantity);
+  if (!Number.isFinite(amount)) return NaN;
+  return Math.round((amount + Number.EPSILON) * 1_000_000) / 1_000_000;
+}
+
 // [WBS 2.2.2] Get the compatible units for a recipe ingredient.
 export function getCompatibleUnits(inventoryUnit, selectedUnit) {
   const inventoryDefinition = UNIT_DEFINITIONS[inventoryUnit];
