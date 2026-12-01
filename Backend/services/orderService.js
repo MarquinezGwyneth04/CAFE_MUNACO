@@ -33,6 +33,30 @@ export function stripOrderPrices(order, role) {
   return rest;
 }
 
+export function normalizeScheduledAt(value) {
+  if (isBlank(value)) {
+    throw httpError(400, 'Set the date and time for this reservation, event or advance order.');
+  }
+  const raw = String(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(raw);
+  if (!match) throw httpError(400, 'Enter a valid scheduled date and time.');
+  const [y, mo, d, h, mi] = match.slice(1).map(Number);
+  const scheduledDate = new Date(y, mo - 1, d, h, mi);
+  if (
+    scheduledDate.getFullYear() !== y
+    || scheduledDate.getMonth() !== mo - 1
+    || scheduledDate.getDate() !== d
+    || scheduledDate.getHours() !== h
+    || scheduledDate.getMinutes() !== mi
+  ) {
+    throw httpError(400, 'Enter a valid scheduled date and time.');
+  }
+  if (scheduledDate <= new Date()) {
+    throw httpError(400, 'Scheduled date and time must be in the future.');
+  }
+  return raw.replace('T', ' ');
+}
+
 // Reads the form, checks it, and rebuilds item lines using the real menu prices.
 // [WBS 1.1.1] Validate order fields, menu prices, availability, and scheduled times.
 export async function validateOrder(body, preservedUnavailable = new Map(), db = pool) {
@@ -44,17 +68,7 @@ export async function validateOrder(body, preservedUnavailable = new Map(), db =
 
   let scheduled_at = null;
   if (NEEDS_SCHEDULE.includes(order_type)) {
-    if (isBlank(body.scheduled_at)) throw httpError(400, 'Set the date and time for this reservation, event or advance order.');
-    const raw = String(body.scheduled_at);
-    const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(raw);
-    if (!match) throw httpError(400, 'Enter a valid scheduled date and time.');
-    const [y, mo, d, h, mi] = match.slice(1).map(Number);
-    const scheduledDate = new Date(y, mo - 1, d, h, mi);
-    if (scheduledDate.getFullYear() !== y || scheduledDate.getMonth() !== mo - 1 || scheduledDate.getDate() !== d || scheduledDate.getHours() !== h || scheduledDate.getMinutes() !== mi) {
-      throw httpError(400, 'Enter a valid scheduled date and time.');
-    }
-    if (scheduledDate <= new Date()) throw httpError(400, 'Scheduled date and time must be in the future.');
-    scheduled_at = raw.replace('T', ' ');
+    scheduled_at = normalizeScheduledAt(body.scheduled_at);
   }
 
   const guests = isBlank(body.guests) ? null : Number(body.guests);

@@ -1,34 +1,44 @@
 import { useSearchParams } from 'react-router-dom'
+import { ErrorBox } from '../../components/ui.jsx'
+import { useFetch } from '../../hooks.js'
 import KitchenQueue from './KitchenQueue.jsx'
 
 const ORDER_STAGES = [
-  { status: 'sent', label: 'Incoming' },
-  { status: 'preparing', label: 'Preparing' },
-  { status: 'ready', label: 'Ready' },
+  { status: 'sent', label: 'Incoming', countKey: 'incoming' },
+  { status: 'preparing', label: 'Preparing', countKey: 'preparing' },
+  { status: 'ready', label: 'Ready', countKey: 'ready' },
 ]
 
 // [WBS 2.1.1] Display incoming, preparing, and ready orders.
 export default function KitchenOrders() {
   const [searchParams, setSearchParams] = useSearchParams()
+  const { data: dashboard, error: countsError } = useFetch('/dashboard', { poll: 10000 })
   const requestedStatus = searchParams.get('status')
   const activeStatus = ORDER_STAGES.some((stage) => stage.status === requestedStatus) ? requestedStatus : 'sent'
-  const activeStage = ORDER_STAGES.find((stage) => stage.status === activeStatus)
 
   const toolbar = (
-    <div className="stock-tabs kitchen-status-tabs" role="tablist" aria-label="Filter orders by status">
-      {ORDER_STAGES.map((stage) => (
-        <button
-          key={stage.status}
-          type="button"
-          role="tab"
-          className={activeStatus === stage.status ? 'active' : ''}
-          aria-selected={activeStatus === stage.status}
-          onClick={() => setSearchParams({ status: stage.status })}
-        >
-          {stage.label}
-        </button>
-      ))}
-    </div>
+    <>
+      <ErrorBox message={countsError} />
+      <div className="stock-tabs kitchen-status-tabs" role="tablist" aria-label="Filter orders by status">
+        {ORDER_STAGES.map((stage) => {
+          const count = dashboard?.stats?.[stage.countKey]
+          return (
+            <button
+              key={stage.status}
+              type="button"
+              role="tab"
+              className={activeStatus === stage.status ? 'active' : ''}
+              aria-selected={activeStatus === stage.status}
+              aria-label={count === undefined ? undefined : `${stage.label}, ${count} orders`}
+              onClick={() => setSearchParams({ status: stage.status })}
+            >
+              {stage.label}
+              {count !== undefined && <span className="kitchen-status-count" aria-hidden="true">{count}</span>}
+            </button>
+          )
+        })}
+      </div>
+    </>
   )
 
   const emptyMessages = {

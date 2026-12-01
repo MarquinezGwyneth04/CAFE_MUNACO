@@ -5,7 +5,7 @@ import { useAuth } from '../../auth.jsx'
 import { useFetch } from '../../hooks.js'
 import { ErrorBox, Loading, Modal, PageHeader, StatusBadge } from '../../components/ui.jsx'
 import Icon from '../../components/Icon.jsx'
-import { ORDER_TYPES, dateTime, peso, qty } from '../../utils.js'
+import { ORDER_TYPES, dateTime, peso, qty, toLocalInput } from '../../utils.js'
 
 const STEPS = [
   ['created_at', 'Created'],
@@ -39,6 +39,13 @@ export default function OrderDetails() {
   const [actionBusy, setActionBusy] = useState(false)
   const [receiptOpen, setReceiptOpen] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
+  const [reservationEditOpen, setReservationEditOpen] = useState(false)
+  const [reservationForm, setReservationForm] = useState({
+    scheduled_at: '',
+    guests: '',
+    table_no: '',
+    special_requests: '',
+  })
   const [cancelReason, setCancelReason] = useState('')
   const [paymentResolution, setPaymentResolution] = useState('')
   const [inventoryResolution, setInventoryResolution] = useState('')
@@ -79,6 +86,37 @@ export default function OrderDetails() {
     }
   }
   const setStatus = (status) => run(`/orders/${id}/status`, { method: 'PATCH', body: { status } })
+  const setReservationField = (field) => (event) => {
+    setReservationForm((current) => ({ ...current, [field]: event.target.value }))
+  }
+
+  function openReservationEditor() {
+    setActionError('')
+    setReservationForm({
+      scheduled_at: toLocalInput(o.scheduled_at),
+      guests: o.guests || '',
+      table_no: o.table_no || '',
+      special_requests: o.special_requests || '',
+    })
+    setReservationEditOpen(true)
+  }
+
+  async function saveReservation(event) {
+    event.preventDefault()
+    if (actionBusy) return
+    setActionError('')
+    setActionBusy(true)
+    try {
+      await api(`/orders/${id}/reservation`, { method: 'PATCH', body: reservationForm })
+      setReservationEditOpen(false)
+      reload()
+    } catch (e) {
+      setActionError(e.message)
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
   async function payAndSend() {
     if (actionBusy) return
     setActionError('')
@@ -99,6 +137,10 @@ export default function OrderDetails() {
   if (!o) return <ErrorBox message={error || 'Order not found.'} />
 
   const cashierCanCancel = user.role === 'cashier' && o.status === 'pending' && o.payment_status === 'unpaid'
+  const ownerCanCancel = user.role === 'owner' && ['pending', 'sent', 'preparing', 'ready'].includes(o.status)
+  const canAdjustReservation = ['cashier', 'owner'].includes(user.role)
+    && o.order_type === 'reservation'
+    && ['pending', 'sent', 'preparing', 'ready'].includes(o.status)
   const needsPaymentResolution = user.role === 'owner' && o.payment_status === 'paid'
   const needsInventoryResolution = user.role === 'owner' && ['preparing', 'ready'].includes(o.status)
 
@@ -146,14 +188,20 @@ export default function OrderDetails() {
         {user.role === 'cashier' && o.status === 'pending' && o.payment_status === 'unpaid' && (
           <Link className="btn" to={`/orders/${o.id}/edit`}>Edit order</Link>
         )}
+        {canAdjustReservation && (
+          <button type="button" className="btn" disabled={actionBusy} onClick={openReservationEditor}>
+            Adjust reservation
+          </button>
+        )}
         {user.role === 'cashier' && o.status === 'pending' && o.payment_status === 'unpaid' && <>
           <select aria-label="Payment method" disabled={actionBusy} value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}><option value="cash">Cash</option><option value="e_wallet">GCash</option><option value="card">Card</option></select>
           <button className="btn btn-primary" disabled={actionBusy} onClick={payAndSend}>{actionBusy ? 'Updating...' : 'Pay & send to kitchen'}</button>
         </>}
         {user.role === 'cashier' && o.status === 'pending' && o.payment_status === 'paid' && <button className="btn btn-primary" disabled={actionBusy} onClick={() => run(`/orders/${id}/send`, { method: 'POST' })}>{actionBusy ? 'Updating...' : 'Send to kitchen'}</button>}
         {user.role === 'cashier' && o.status === 'ready' && <button className="btn btn-primary" disabled={actionBusy} onClick={() => setStatus('served')}>{actionBusy ? 'Updating...' : 'Mark as served'}</button>}
-        {cashierCanCancel && (
+        {(cashierCanCancel || ownerCanCancel) && (
           <button
+            type="button"
             className="btn"
             disabled={actionBusy}
             onClick={() => {
@@ -195,6 +243,7 @@ export default function OrderDetails() {
           onClose={() => setCancelOpen(false)}
         >
           <form className="form" onSubmit={cancelOrder}>
+            <ErrorBox message={actionError} />
             {user.role === 'owner' && (
               <label>Reason for cancellation
                 <textarea value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} maxLength={500} required />
@@ -227,6 +276,62 @@ export default function OrderDetails() {
                 {actionBusy ? 'Cancelling...' : 'Confirm cancellation'}
               </button>
               <button type="button" className="btn" disabled={actionBusy} onClick={() => setCancelOpen(false)}>Keep order</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {reservationEditOpen && (
+        <Modal
+          title="Adjust reservation"
+          eyebrow="RESERVATION DETAILS"
+          showCloseButton
+          onClose={() => setReservationEditOpen(false)}
+        >
+          <form className="form" onSubmit={saveReservation}>
+            <ErrorBox message={actionError} />
+            <p className="muted">This updates booking details only. Order items and payment are unchanged.</p>
+            <label>
+              Reservation date and time
+              <input
+                type="datetime-local"
+                value={reservationForm.scheduled_at}
+                onChange={setReservationField('scheduled_at')}
+                required
+              />
+            </label>
+            <label>
+              Guests
+              <input
+                type="number"
+                min="1"
+                max="500"
+                value={reservationForm.guests}
+                onChange={setReservationField('guests')}
+              />
+            </label>
+            <label>
+              Table or area
+              <input
+                maxLength="30"
+                value={reservationForm.table_no}
+                onChange={setReservationField('table_no')}
+                placeholder="T4, Garden 1, Hall"
+              />
+            </label>
+            <label>
+              Special requests
+              <textarea
+                value={reservationForm.special_requests}
+                onChange={setReservationField('special_requests')}
+              />
+            </label>
+            <div className="form-actions">
+              <button className="btn btn-primary" disabled={actionBusy}>
+                {actionBusy ? 'Saving...' : 'Save changes'}
+              </button>
+              <button type="button" className="btn" disabled={actionBusy} onClick={() => setReservationEditOpen(false)}>
+                Keep reservation
+              </button>
             </div>
           </form>
         </Modal>

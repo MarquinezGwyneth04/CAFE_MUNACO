@@ -741,7 +741,7 @@ tr.inactive td { color: var(--muted); }
 .ticket-meta .muted { font-weight: 400; font-size: 0.85rem; }
 .ticket-items li { display: flex; gap: 10px; padding: 5px 0; border-bottom: 1px dashed #e4d8ca; }
 .ticket-items li:last-child { border-bottom: 0; }
-.ticket-qty { font-family: var(--font-head); font-weight: 700; min-width: 30px; }
+.ticket-qty { font-family: var(--font-head); font-size: 1.15rem; font-weight: 400; min-width: 30px; }
 .ticket .request { margin: auto 0 0; }
 .ticket > .btn.wide { margin-top: auto; }
 .ticket .request + .btn.wide { margin-top: 8px; }
@@ -752,10 +752,12 @@ tr.inactive td { color: var(--muted); }
   .tickets > .ticket.ticket-expanded { height: auto; }
 }
 .kitchen-status-tabs { gap: 8px; align-items: center; padding-bottom: 10px; }
-.kitchen-status-tabs button { min-height: 38px; padding: 7px 14px; border: 1px solid transparent; border-bottom: 1px solid transparent; border-radius: 999px; transition: background 0.15s, border-color 0.15s, color 0.15s; }
+.kitchen-status-tabs button { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 7px 14px; border: 1px solid transparent; border-bottom: 1px solid transparent; border-radius: 999px; transition: background 0.15s, border-color 0.15s, color 0.15s; }
 .kitchen-status-tabs button:hover { border-color: var(--line); background: #f8f2e9; }
 .kitchen-status-tabs button.active { border-color: #e4d4b8; border-bottom-color: #e4d4b8; background: #fffaf0; color: var(--harbor); box-shadow: var(--shadow-sm); }
 .kitchen-status-tabs button:focus-visible { outline-offset: 3px; }
+.kitchen-status-count { display: inline-grid; min-width: 18px; height: 18px; place-items: center; padding: 0 5px; border-radius: 999px; background: #ead8ad; color: var(--harbor); font-size: .72rem; font-weight: 600; line-height: 1; }
+.kitchen-status-tabs button.active .kitchen-status-count { background: var(--harbor); color: #fffaf2; }
 
 /* ---------- printing (Business Reports) ---------- */
 @media print {
@@ -962,6 +964,7 @@ button { transition: color .18s ease, background .18s ease, border-color .18s ea
 .rows li + li { margin-top: 2px; }
 .order-row { transition: background .16s ease, transform .16s ease; }
 .order-row:hover { background: #f7f1e6; transform: translateX(2px); }
+.order-row a:hover { text-decoration: none; }
 .empty { padding: 28px 18px; border: 1px dashed #dccdb7; border-radius: 11px; background: #fbf7ef; text-align: center; font-size: .92rem; }
 .pad { padding: 28px 18px; }
 

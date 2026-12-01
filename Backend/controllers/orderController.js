@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { getRouteHandlerChain } from './routeHandlers.js';
 import { pool } from '../config/db.js';
 import { requireRole } from '../middleware/auth.js';
-import { wrap, httpError } from '../utils/http.js';
+import { wrap, httpError, isBlank } from '../utils/http.js';
 import { logActivity } from '../services/activityService.js';
 import { ORDER_SELECT, loadOrderItems } from '../models/orderModel.js';
 import {
@@ -10,6 +10,7 @@ import {
   KITCHEN_VISIBLE_STATUSES,
   ORDER_STATUSES,
   ORDER_TYPES,
+  normalizeScheduledAt,
   stripOrderPrices,
 } from '../services/orderService.js';
 import {
@@ -95,6 +96,76 @@ router.get(
     );
     order.cancellation = cancellation || null;
     res.json(stripOrderPrices(order, req.user.role));
+  })
+);
+
+// Adjust reservation details without changing its items, payment, or status.
+router.patch(
+  '/:id/reservation',
+  requireRole('cashier', 'owner'),
+  wrap(async (req, res) => {
+    const fields = ['scheduled_at', 'guests', 'table_no', 'special_requests'];
+    if (!req.body || fields.some((field) => !Object.prototype.hasOwnProperty.call(req.body, field))) {
+      throw httpError(400, 'Provide all reservation details.');
+    }
+
+    const scheduledAt = normalizeScheduledAt(req.body.scheduled_at);
+    const guests = isBlank(req.body.guests) ? null : Number(req.body.guests);
+    if (guests !== null && (!Number.isInteger(guests) || guests < 1 || guests > 500)) {
+      throw httpError(400, 'Number of guests must be a whole number from 1 to 500.');
+    }
+    const tableNo = isBlank(req.body.table_no) ? null : String(req.body.table_no).trim().slice(0, 30);
+    const specialRequests = isBlank(req.body.special_requests) ? null : String(req.body.special_requests).trim();
+
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      const [rows] = await conn.query(
+        `SELECT id, order_no, order_type, status, scheduled_at, guests, table_no, special_requests
+         FROM orders WHERE id = ? FOR UPDATE`,
+        [req.params.id]
+      );
+      const order = rows[0];
+      if (!order) throw httpError(404, 'Order not found.');
+      if (order.order_type !== 'reservation') {
+        throw httpError(409, 'Only reservations can be adjusted here.');
+      }
+      if (!['pending', 'sent', 'preparing', 'ready'].includes(order.status)) {
+        throw httpError(409, 'This reservation can no longer be adjusted.');
+      }
+
+      const storedSchedule = order.scheduled_at instanceof Date
+        ? `${order.scheduled_at.getFullYear()}-${String(order.scheduled_at.getMonth() + 1).padStart(2, '0')}-${String(order.scheduled_at.getDate()).padStart(2, '0')} ${String(order.scheduled_at.getHours()).padStart(2, '0')}:${String(order.scheduled_at.getMinutes()).padStart(2, '0')}`
+        : String(order.scheduled_at || '').replace('T', ' ').slice(0, 16);
+      const changes = [];
+      if (storedSchedule !== scheduledAt) changes.push('scheduled time');
+      if ((order.guests == null ? null : Number(order.guests)) !== guests) changes.push('guest count');
+      if ((order.table_no || null) !== tableNo) changes.push('table or area');
+      if ((order.special_requests || null) !== specialRequests) changes.push('special requests');
+
+      if (changes.length) {
+        await conn.query(
+          `UPDATE orders
+           SET scheduled_at = ?, guests = ?, table_no = ?, special_requests = ?
+           WHERE id = ?`,
+          [scheduledAt, guests, tableNo, specialRequests, order.id]
+        );
+        await logActivity(
+          req.user.id,
+          'Reservation adjusted',
+          `${order.order_no}: updated ${changes.join(', ')}`,
+          conn
+        );
+      }
+
+      await conn.commit();
+      res.json({ ok: true });
+    } catch (err) {
+      await conn.rollback();
+      throw err;
+    } finally {
+      conn.release();
+    }
   })
 );
 
