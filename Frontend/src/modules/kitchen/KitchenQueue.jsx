@@ -498,7 +498,7 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
       )}
       {cancellationOpen && (
         <Modal
-          title={cancellationStep === 'select' ? 'Select order to cancel' : cancellationStep === 'pin' ? 'Owner authorization' : 'Confirm cancellation'}
+          title={cancellationStep === 'select' ? 'Select order to cancel' : cancellationStep === 'pin' ? 'Authorization Required' : 'Confirm cancellation'}
           eyebrow={cancellationOrder ? `ORDER ${cancellationOrder.order_no}` : 'CANCEL ORDER'}
           showCloseButton
           onClose={closeCancellation}
@@ -522,11 +522,11 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
           ) : cancellationStep === 'pin' ? (
             <form className="form" onSubmit={verifyCancelPin}>
               <ErrorBox message={cancellationError} />
-              <p>Enter an active owner&apos;s PIN to request cancellation approval.</p>
-              <label>Owner PIN
+              <p>Enter the authorization PIN to proceed with this action.</p>
+              <label>Authorization PIN
                 <input type="password" inputMode="numeric" pattern="[0-9]{4,12}" maxLength={12}
                   value={cancellationPin} onChange={(event) => setCancellationPin(event.target.value)}
-                  autoComplete="off" autoFocus required
+                  autoComplete="off" autoFocus placeholder="PIN" required
                 />
               </label>
               <div className="form-actions">
@@ -575,15 +575,15 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
       )}
       {editOrder && (
         <Modal
-          title="Owner authorization"
+          title="Authorization Required"
           eyebrow={`EDIT ORDER ${editOrder.order_no}`}
           showCloseButton
           onClose={closeOrderEdit}
         >
           <form className="form" onSubmit={authorizeOrderEdit}>
             <ErrorBox message={editError} />
-            <p>Enter an active owner&apos;s PIN to edit this order before preparation starts. The paid total must stay the same.</p>
-            <label>Owner PIN
+            <p>Enter the authorization PIN to proceed with this action.</p>
+            <label>Authorization PIN
               <input
                 type="password"
                 inputMode="numeric"
@@ -593,6 +593,7 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
                 onChange={(event) => setEditPin(event.target.value)}
                 autoComplete="off"
                 autoFocus
+                placeholder="PIN"
                 required
               />
             </label>

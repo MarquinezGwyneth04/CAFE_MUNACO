@@ -1770,9 +1770,12 @@ tbody tr:hover { background: #fcf8f0; }
 .ticket .ticket-start-button:hover { transform: none; border-color: transparent; background: linear-gradient(135deg, #925136, #713b29); box-shadow: none; }
 .ticket.reservation-ticket .ticket-start-button { margin-top: 0 !important; }
 .ticket-start-wrapper .ticket-start-button svg { flex: none; }
-.ticket-standard-action-wrapper { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; padding: 8px 18px 18px; }
+.ticket-standard-action-wrapper { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; margin-top: auto; padding: 8px 18px 18px; }
 .ticket-standard-action-wrapper .ticket-action {
-  width: 150px;
+  grid-column: 2;
+  justify-self: center;
+  width: 220px;
+  max-width: calc(100% - 44px);
   min-height: 40px;
   height: 40px;
   margin-top: 0;
@@ -1781,6 +1784,7 @@ tbody tr:hover { background: #fcf8f0; }
   font-size: 13px;
   gap: 6px;
 }
+.ticket-standard-action-wrapper > .ticket-more-menu { grid-column: 3; justify-self: end; }
 .ticket-waiting-wrapper { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 18px 18px; }
 .ticket-waiting-wrapper .ticket-waiting { margin: 0; }
 .ticket-cancel-wrapper { display: flex; justify-content: flex-end; padding: 0 18px; }
