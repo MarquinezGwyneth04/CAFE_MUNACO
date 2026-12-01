@@ -2,9 +2,10 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth.jsx'
 import { useFetch } from '../hooks.js'
 import { Empty, ErrorBox, Loading, PageHeader, StatCard, StatusBadge } from '../components/ui.jsx'
-import { ORDER_TYPES, STATUS_LABEL, dateTime, peso, qty, timeAgo } from '../utils.js'
+import { ORDER_TYPES, dateTime, peso, qty, timeAgo } from '../utils.js'
 import KitchenDashboard from '../modules/kitchen/KitchenDashboard.jsx'
 import Reports from '../modules/owner/Reports.jsx'
+import Icon from '../components/Icon.jsx'
 
 const greeting = () => {
   const h = new Date().getHours()
@@ -33,7 +34,7 @@ export default function Dashboard() {
 
   return (
     <>
-      <PageHeader title={user.role === 'owner' ? 'Overview' : `${greeting()}, ${user.full_name.split(' ')[0]}`} subtitle={new Date().toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} />
+      <PageHeader title={user.role === 'owner' ? (ownerTab === 'analytics' ? 'Analytics' : 'Overview') : `${greeting()}, ${user.full_name.split(' ')[0]}`} subtitle={new Date().toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} />
       {user.role === 'owner' ? (
         <>
           <div className="stock-tabs owner-overview-tabs" role="tablist" aria-label="Owner overview">
@@ -181,12 +182,23 @@ function Body({ role, d }) {
   // [WBS 4.1.1] Display the owner overview dashboard.
   return (
     <>
-      <div className="stats">
-        <StatCard label="Sales today (served)" value={peso(s.today_sales)} />
-        <StatCard label="Orders today" value={s.today_orders} />
-        <StatCard label="Orders in progress" value={s.active_orders} />
-        <StatCard label="Items low or out" value={s.low_stock} tone={s.low_stock ? 'warn' : ''} />
-        <StatCard label="Active staff accounts" value={s.active_staff} />
+      <div className="reports-summary-layout owner-overview-summary-layout">
+        <section className="panel report-total-revenue owner-overview-revenue">
+          <div className="report-total-revenue-heading">
+            <h2>Today's sales</h2>
+            <span className="report-total-revenue-icon"><Icon name="chart" size={21} /></span>
+          </div>
+          <strong className="report-total-revenue-value">{peso(s.today_sales ?? 0)}</strong>
+          <span className="report-total-revenue-caption">Revenue from orders served today</span>
+        </section>
+        <div className="stats reports-summary-stats owner-overview-summary-stats">
+          <StatCard label="Today's reservations" value={s.today_reservations ?? 0} />
+          <StatCard label="Takeout today" value={s.today_takeout_orders ?? 0} />
+          <StatCard label="Dine-in today" value={s.today_dine_in_orders ?? 0} />
+          <StatCard label="Orders in progress" value={s.active_orders ?? 0} />
+          <StatCard label="Items low or out" value={s.low_stock ?? 0} tone={s.low_stock ? 'warn' : ''} />
+          <StatCard label="Total served" value={s.total_served ?? 0} />
+        </div>
       </div>
       <div className="grid-2">
         <section className="panel">
@@ -203,16 +215,6 @@ function Body({ role, d }) {
           )}
         </section>
         <div className="stack">
-          <section className="panel">
-            <h2>Today’s orders by status</h2>
-            {d.order_status.length === 0 ? <Empty>No orders yet today.</Empty> : (
-              <ul className="rows">
-                {d.order_status.map((r) => (
-                  <li key={r.status}><span>{STATUS_LABEL[r.status]}</span><strong>{qty(r.count)}</strong></li>
-                ))}
-              </ul>
-            )}
-          </section>
           <section className="panel">
             <h2>Low stock</h2>
             {d.low_items.length === 0 ? <Empty>All items are above their reorder level.</Empty> : (
