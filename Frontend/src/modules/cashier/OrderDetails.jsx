@@ -377,6 +377,9 @@ export default function OrderDetails() {
             <summary>Cancellation details</summary>
             <p>{o.cancellation?.reason || 'This order was cancelled before cancellation details were recorded.'}</p>
             {o.cancellation && <p className="muted">Cancelled by {o.cancellation.cancelled_by_name} · {dateTime(o.cancellation.created_at)}</p>}
+            {o.cancellation?.requested_by_name && o.cancellation?.authorized_by_name && (
+              <p className="muted">Requested by {o.cancellation.requested_by_name} · Authorized by {o.cancellation.authorized_by_name}</p>
+            )}
             {o.payment_status === 'paid' && o.cancellation && (
               <p>Payment outcome: {o.cancellation.payment_resolution === 'refunded' ? 'Refunded' : 'Not refunded'}</p>
             )}

@@ -64,7 +64,7 @@ export default function App() {
         <Route path="/kitchen/incoming" element={<Navigate to="/kitchen/orders?status=sent" replace />} />
         <Route path="/kitchen/preparing" element={<Navigate to="/kitchen/orders?status=preparing" replace />} />
         <Route path="/kitchen/ready" element={<Navigate to="/kitchen/orders?status=ready" replace />} />
-        <Route path="/kitchen/history" element={<Only roles={['kitchen']}><KitchenQueue status="served,missed" title="Order History" empty="No completed orders or missed reservations yet." history /></Only>} />
+        <Route path="/kitchen/history" element={<Only roles={['kitchen']}><KitchenQueue status="served,missed,cancelled" title="Order History" empty="No completed, cancelled, or missed orders yet." history /></Only>} />
 
         {/* Inventory */}
         <Route path="/inventory" element={
