@@ -58,6 +58,10 @@ export default function InventoryList({ readOnly, embedded = false }) {
                 <td data-label="Item">
                   <div className="inventory-item-cell">
                     <strong className="inventory-item-name">{i.name}</strong>
+                    {Boolean(i.is_fresh) && <span className="tag inventory-fresh-mobile">Fresh</span>}
+                  </div>
+                </td>
+                <td data-label="Fresh">{Boolean(i.is_fresh) ? <span className="tag">Fresh</span> : <span className="muted">—</span>}</td>
                     {i.is_fresh && <span className="tag inventory-fresh-mobile">Fresh</span>}
                   </div>
                 </td>

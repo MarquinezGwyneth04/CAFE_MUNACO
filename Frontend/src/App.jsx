@@ -4,6 +4,7 @@ import Layout from './components/Layout.jsx'
 import { Loading } from './components/ui.jsx'
 import Login from './pages/Login.jsx'
 import Dashboard from './pages/Dashboard.jsx'
+import Profile from './pages/Profile.jsx'
 import Profile from './pages/profile.jsx'
 import OrderList from './modules/cashier/OrderList.jsx'
 import OrderDetails from './modules/cashier/OrderDetails.jsx'
@@ -45,6 +46,13 @@ export default function App() {
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/analytics" element={<Navigate to="/dashboard?tab=analytics" replace />} />
         <Route path="/profile" element={<Profile />} />
+
+
+        {/* Owner */}
+        <Route path="/inventory-overview" element={<Only roles={['owner']}><Navigate to="/inventory?tab=overview" replace /></Only>} />
+        <Route path="/reports" element={<Navigate to="/dashboard?tab=analytics" replace />} />
+        <Route path="/users" element={<Only roles={['owner']}><Users /></Only>} />
+        <Route path="/menu-management" element={<Only roles={['owner', 'kitchen']}><MenuManagement /></Only>} />
 
         {/* Orders: cashier and owner (kitchen can open a single order) */}
         <Route path="/orders" element={<Only roles={['cashier', 'owner']}><OrderList /></Only>} />
