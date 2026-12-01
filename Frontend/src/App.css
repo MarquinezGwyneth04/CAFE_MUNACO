@@ -189,7 +189,7 @@ tfoot td { border-top: 2px solid var(--line); border-bottom: 0; text-align: righ
 .kitchen-history-col-order { width: 20%; }
 .kitchen-history-col-customer { width: 32%; }
 .kitchen-history-col-type { width: 24%; }
-.kitchen-history-col-served { width: 24%; }
+.kitchen-history-col-status { width: 24%; }
 .kitchen-history-table th, .kitchen-history-table td { white-space: normal; overflow-wrap: anywhere; }
 .kitchen-history-table th:last-child, .kitchen-history-table td:last-child { text-align: left; }
 .menu-row-actions { text-align: center; }
@@ -342,6 +342,7 @@ tr.inactive td { color: var(--muted); }
 .ticket-clickable { cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; }
 .ticket-clickable:hover, .ticket-clickable:focus-visible { border-color: var(--harbor-2); box-shadow: 0 3px 12px #39251d20; }
 .reservation-highlight { display: inline-block; padding: 4px 9px; border: 1px solid #deb75d; border-radius: 99px; background: #fff2c9; color: #7d5500; font-weight: 700; }
+.missed-reservation-badge { display: inline-block; padding: 4px 9px; border: 1px solid #d5a39b; border-radius: 99px; background: #f9e6e2; color: #843c32; font-size: .75rem; font-weight: 750; letter-spacing: .015em; }
 .reservation-row { background: #fffaf0; box-shadow: inset 4px 0 #d79b24; }
 .reservation-schedule { min-width: 0; margin: 0; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 7px; padding: 5px 7px; border: 1px solid #e4c56f; border-radius: 7px; background: #fff2c2; color: #73521a; line-height: 1.15; }
 .ticket.reservation-ticket { gap: 6px; }
@@ -372,7 +373,11 @@ tr.inactive td { color: var(--muted); }
   .tickets > .ticket { height: 430px; }
   .tickets > .ticket.ticket-expanded { height: auto; }
 }
-.kitchen-status-tabs { margin-bottom: 18px; }
+.kitchen-status-tabs { gap: 8px; align-items: center; padding-bottom: 10px; }
+.kitchen-status-tabs button { min-height: 38px; padding: 7px 14px; border: 1px solid transparent; border-bottom: 1px solid transparent; border-radius: 999px; transition: background 0.15s, border-color 0.15s, color 0.15s; }
+.kitchen-status-tabs button:hover { border-color: var(--line); background: #f8f2e9; }
+.kitchen-status-tabs button.active { border-color: #e4d4b8; border-bottom-color: #e4d4b8; background: #fffaf0; color: var(--harbor); box-shadow: var(--shadow-sm); }
+.kitchen-status-tabs button:focus-visible { outline-offset: 3px; }
 
 /* ---------- reports ---------- */
 .bars { display: flex; align-items: flex-end; gap: 10px; height: 230px; padding-top: 8px; overflow-x: auto; }

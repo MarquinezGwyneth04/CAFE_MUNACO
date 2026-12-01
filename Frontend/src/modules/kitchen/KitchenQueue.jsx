@@ -98,10 +98,10 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
               <col className="kitchen-history-col-order" />
               <col className="kitchen-history-col-customer" />
               <col className="kitchen-history-col-type" />
-              <col className="kitchen-history-col-served" />
+              <col className="kitchen-history-col-status" />
             </colgroup>
             <thead>
-              <tr><th>Order</th><th>Customer</th><th>Order Type</th><th>Served</th></tr>
+              <tr><th>Order</th><th>Customer</th><th>Order Type</th><th>Status</th></tr>
             </thead>
             <tbody>
               {data.map((o) => (
@@ -123,7 +123,9 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
                   <td>{o.order_type === 'reservation'
                     ? <span className="reservation-highlight">{ORDER_TYPES[o.order_type]}</span>
                     : (ORDER_TYPES[o.order_type] || o.order_type)}</td>
-                  <td className="muted">{dateTime(o[since])}</td>
+                  <td>{o.status === 'missed'
+                    ? <span className="missed-reservation-badge">Missed Reservation</span>
+                    : <span className="muted">{dateTime(o.served_at)}</span>}</td>
                 </tr>
               ))}
             </tbody>

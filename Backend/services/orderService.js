@@ -3,9 +3,9 @@ import { findMenuItemsByIds } from '../models/orderModel.js';
 import { assertMenuOrderStock } from './orderInventoryService.js';
 import { pool } from '../config/db.js';
 
-export const ORDER_STATUSES = ['pending', 'sent', 'preparing', 'ready', 'served', 'cancelled'];
+export const ORDER_STATUSES = ['pending', 'sent', 'preparing', 'ready', 'served', 'cancelled', 'missed'];
 export const ORDER_TYPES = ['dine_in', 'takeout', 'reservation', 'buffet', 'birthday', 'special_event', 'advance_order'];
-export const KITCHEN_VISIBLE_STATUSES = ['sent', 'preparing', 'ready', 'served'];
+export const KITCHEN_VISIBLE_STATUSES = ['sent', 'preparing', 'ready', 'served', 'missed'];
 
 const NEEDS_SCHEDULE = ['reservation', 'buffet', 'birthday', 'special_event', 'advance_order'];
 

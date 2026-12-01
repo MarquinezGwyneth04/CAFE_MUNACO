@@ -16,6 +16,7 @@ export const STATUS_LABEL = {
   ready: 'Ready',
   served: 'Served',
   cancelled: 'Cancelled',
+  missed: 'Missed Reservation',
 }
 
 export const ORDER_TYPES = {
