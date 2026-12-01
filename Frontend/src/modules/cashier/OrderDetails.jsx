@@ -14,7 +14,7 @@ const STEPS = [
   ['ready_at', 'Ready'],
   ['served_at', 'Served'],
 ]
-const SHORT_STEP_LABEL = { created_at: 'Created', sent_at: 'Sent', preparing_at: 'Prep', ready_at: 'Ready', served_at: 'Served', cancelled: 'Cancel' }
+const SHORT_STEP_LABEL = { created_at: 'Created', sent_at: 'Sent', preparing_at: 'Prep', ready_at: 'Ready', served_at: 'Served', cancelled: 'Cancel', missed: 'Missed' }
 
 function printReceipt() {
   const clearReceiptMode = () => document.body.classList.remove('receipt-printing')
@@ -166,10 +166,15 @@ export default function OrderDetails() {
     }
   }
 
-  const progressSteps = [
-    ...STEPS.map(([key, label]) => ({ key, label, at: o[key] })),
-    ...(o.status === 'cancelled' ? [{ key: 'cancelled', label: 'Cancelled', at: o.cancellation?.created_at }] : []),
-  ]
+  const progressSteps = o.status === 'missed'
+    ? [
+        ...STEPS.slice(0, 2).map(([key, label]) => ({ key, label, at: o[key] })),
+        { key: 'missed', label: 'Missed Reservation', at: o.scheduled_at },
+      ]
+    : [
+        ...STEPS.map(([key, label]) => ({ key, label, at: o[key] })),
+        ...(o.status === 'cancelled' ? [{ key: 'cancelled', label: 'Cancelled', at: o.cancellation?.created_at }] : []),
+      ]
 
   return (
     <>
@@ -342,7 +347,7 @@ export default function OrderDetails() {
         <h2>Progress</h2>
         <ol className="timeline order-timeline" style={{ gridTemplateColumns: `repeat(${progressSteps.length}, minmax(0, 1fr))` }}>
           {progressSteps.map(({ key, label, at }) => (
-            <li key={key} className={key === 'cancelled' ? 'cancelled-step' : at ? 'done' : ''}>
+            <li key={key} className={key === 'cancelled' || key === 'missed' ? `${key}-step` : at ? 'done' : ''}>
               <span className="order-progress-label"><span className="order-progress-label-full">{label}</span><span className="order-progress-label-short">{SHORT_STEP_LABEL[key]}</span></span>
               <span className="muted">
                 {at ? <><span className="order-progress-date-full">{dateTime(at)}</span><span className="order-progress-date-short">{new Date(at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}</span></> : key === 'cancelled' ? '—' : 'Waiting'}
@@ -367,10 +372,10 @@ export default function OrderDetails() {
           {user.role !== 'kitchen' && <div><dt>Payment</dt><dd>{o.payment_status === 'paid' ? `Paid · ${o.payment_method?.replace('_', '-')}` : 'Unpaid'}</dd></div>}
         </dl>
         {o.special_requests && (
-          <details className="order-extra-note">
-            <summary>Special requests</summary>
+          <div className="order-extra-note">
+            <strong>Special requests</strong>
             <p>{o.special_requests}</p>
-          </details>
+          </div>
         )}
         {o.status === 'cancelled' && (
           <details className="order-extra-note">

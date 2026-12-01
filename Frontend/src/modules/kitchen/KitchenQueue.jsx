@@ -4,11 +4,8 @@ import { api } from '../../services/api.js'
 import { useFetch } from '../../hooks.js'
 import { Empty, ErrorBox, Loading, Modal, PageHeader } from '../../components/ui.jsx'
 import Icon from '../../components/Icon.jsx'
+import ActionMenu from '../../components/ActionMenu.jsx'
 import { ORDER_TYPES, dateTime, timeAgo, qty } from '../../utils.js'
-
-function displayOrderNumber(value) {
-  return `#${String(value ?? '').replace(/^MUN-/i, '').replace(/^#/, '')}`
-}
 
 function capitalizeFirst(value) {
   const name = String(value ?? '')
@@ -65,8 +62,11 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
   const [updatingOrderId, setUpdatingOrderId] = useState(null)
   const [expandedOrders, setExpandedOrders] = useState({})
   const [visibleItemCounts, setVisibleItemCounts] = useState({})
+  const ticketGridRef = useRef(null)
+  const [cancellationOpen, setCancellationOpen] = useState(false)
   const [cancellationOrder, setCancellationOrder] = useState(null)
-  const [cancellationStep, setCancellationStep] = useState('pin')
+  const [cancellationStep, setCancellationStep] = useState('select')
+  const [selectedOrderId, setSelectedOrderId] = useState('')
   const [cancellationPin, setCancellationPin] = useState('')
   const [cancellationApproval, setCancellationApproval] = useState(null)
   const [cancellationReason, setCancellationReason] = useState('')
@@ -74,56 +74,77 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
   const [inventoryResolution, setInventoryResolution] = useState('')
   const [cancellationError, setCancellationError] = useState('')
   const [cancellationBusy, setCancellationBusy] = useState(false)
-  const ticketRefs = useRef(new Map())
-  const ticketGridRef = useRef(null)
 
   useLayoutEffect(() => {
     if (history || !data?.length) return undefined
 
-    const fitItemsToCards = () => {
-      const fittedCounts = {}
-      data.forEach((order) => {
-        if (expandedOrders[order.id] || order.items.length < 5) return
-        if (window.matchMedia('(max-width: 900px)').matches) {
-          fittedCounts[order.id] = 4
-          return
-        }
-        const card = ticketRefs.current.get(order.id)
-        if (card?.classList.contains('reservation-ticket')) {
-          fittedCounts[order.id] = 4
-          return
-        }
-        const list = card?.querySelector('.ticket-items:not(.ticket-items-measure)')
-        const measureList = card?.querySelector('.ticket-items-measure')
-        const more = card?.querySelector('.ticket-more')
-        const anchor = card?.querySelector('.request, .ticket-cancel-wrapper, .ticket-action, .ticket-waiting')
-        if (!card || !list || !measureList || !more || !anchor) return
+    const fitItems = () => {
+      const cards = Array.from(ticketGridRef.current?.querySelectorAll('.ticket') || [])
+      const counts = {}
 
-        measureList.style.width = `${list.clientWidth}px`
-        const listTop = list.getBoundingClientRect().top
-        const availableHeight = anchor.getBoundingClientRect().top - listTop - more.getBoundingClientRect().height - 10
-        let usedHeight = 0
-        let count = 0
-        for (const item of measureList.children) {
-          const itemHeight = item.getBoundingClientRect().height
-          if (usedHeight + itemHeight > availableHeight) break
-          usedHeight += itemHeight
-          count += 1
+      data.forEach((order) => {
+        const orderId = String(order.id)
+        if (expandedOrders[orderId]) {
+          counts[order.id] = order.items.length
+          return
         }
-        fittedCounts[order.id] = Math.max(1, Math.min(order.items.length, count))
+
+        if (window.matchMedia('(max-width: 900px)').matches) {
+          counts[order.id] = order.items.length
+          return
+        }
+
+        const card = cards.find((item) => item.dataset.orderId === orderId)
+        const list = card?.querySelector('.ticket-items')
+        const measuredList = card?.querySelector('.ticket-items-measure')
+        const bottom = card?.querySelector('.ticket-bottom')
+        if (!card || !list || !measuredList || !bottom) return
+
+        measuredList.style.width = `${list.getBoundingClientRect().width}px`
+        const availableHeight = card.getBoundingClientRect().bottom
+          - Number.parseFloat(getComputedStyle(card).borderBottomWidth)
+          - bottom.getBoundingClientRect().height
+          - list.getBoundingClientRect().top
+        const itemHeights = Array.from(measuredList.children, (item) => item.getBoundingClientRect().height)
+        const totalItemsHeight = itemHeights.reduce((total, height) => total + height, 0)
+
+        if (totalItemsHeight <= availableHeight) {
+          counts[order.id] = order.items.length
+          return
+        }
+
+        const moreButton = card.querySelector('.ticket-more-measure')
+        const moreHeight = moreButton?.getBoundingClientRect().height || 0
+        const gap = Number.parseFloat(getComputedStyle(card).rowGap) || 0
+        const itemSpace = Math.max(0, availableHeight - moreHeight - gap * 2)
+        let fittedHeight = 0
+        let fittedCount = 0
+
+        for (const height of itemHeights) {
+          if (fittedHeight + height > itemSpace) break
+          fittedHeight += height
+          fittedCount += 1
+        }
+
+        counts[order.id] = Math.max(1, fittedCount)
       })
 
       setVisibleItemCounts((current) => {
-        const changed = Object.entries(fittedCounts).some(([id, count]) => current[id] !== count)
-        return changed ? { ...current, ...fittedCounts } : current
+        const changed = Object.entries(counts).some(([id, count]) => current[id] !== count)
+        return changed ? { ...current, ...counts } : current
       })
     }
 
-    fitItemsToCards()
-    const observer = new ResizeObserver(fitItemsToCards)
-    if (ticketGridRef.current) observer.observe(ticketGridRef.current)
-    ticketRefs.current.forEach((card) => observer.observe(card))
-    return () => observer.disconnect()
+    fitItems()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fitItems)
+    if (ticketGridRef.current) observer?.observe(ticketGridRef.current)
+    ticketGridRef.current?.querySelectorAll('.ticket').forEach((card) => observer?.observe(card))
+    window.addEventListener('resize', fitItems)
+
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', fitItems)
+    }
   }, [data, expandedOrders, history])
 
   async function move(order, next) {
@@ -141,9 +162,11 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
     }
   }
 
-  function openCancellation(order) {
-    setCancellationOrder(order)
-    setCancellationStep('pin')
+  function openCancellation() {
+    setCancellationOpen(true)
+    setCancellationOrder(null)
+    setCancellationStep('select')
+    setSelectedOrderId('')
     setCancellationPin('')
     setCancellationApproval(null)
     setCancellationReason('')
@@ -154,9 +177,22 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
 
   function closeCancellation() {
     if (cancellationBusy) return
+    setCancellationOpen(false)
     setCancellationOrder(null)
     setCancellationApproval(null)
     setCancellationError('')
+  }
+
+  function chooseCancellationOrder(event) {
+    event.preventDefault()
+    const order = data?.find((item) => String(item.id) === String(selectedOrderId))
+    if (!order) {
+      setCancellationError('Select an order to cancel.')
+      return
+    }
+    setCancellationError('')
+    setCancellationOrder(order)
+    setCancellationStep('pin')
   }
 
   async function verifyCancelPin(event) {
@@ -194,6 +230,7 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
           ...(cancellationApproval.inventory_resolution_required ? { inventory_resolution: inventoryResolution } : {}),
         },
       })
+      setCancellationOpen(false)
       setCancellationOrder(null)
       setCancellationApproval(null)
       reload()
@@ -208,7 +245,22 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
 
   return (
     <>
-      <PageHeader title={title} />
+      <PageHeader title={title}>
+        {!history && (
+          <ActionMenu
+            label="More page actions"
+            title="More actions"
+            className="page-more-menu"
+            triggerClassName="page-more-trigger"
+            menuClassName="page-action-menu"
+            trigger={<Icon name="moreVertical" size={20} />}
+          >
+            <button type="button" className="page-action-option" onClick={openCancellation}>
+              <Icon name="trash" size={16} /> Cancel order
+            </button>
+          </ActionMenu>
+        )}
+      </PageHeader>
       {toolbar}
       <ErrorBox message={error || actionError} />
       {loading && !data ? <Loading /> : data?.length === 0 ? <Empty>{empty}</Empty> : history ? (
@@ -218,16 +270,17 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
               <col className="kitchen-history-col-order" />
               <col className="kitchen-history-col-customer" />
               <col className="kitchen-history-col-type" />
+              <col className="kitchen-history-col-date" />
               <col className="kitchen-history-col-status" />
             </colgroup>
             <thead>
-              <tr><th>Order</th><th>Customer</th><th>Order Type</th><th>Status</th></tr>
+              <tr><th>Order</th><th>Customer</th><th>Order Type</th><th>Date</th><th>Status</th></tr>
             </thead>
             <tbody>
               {data.map((o) => (
                 <tr
                   key={o.id}
-                  className={`order-row${o.order_type === 'reservation' ? ' reservation-row' : ''}`}
+                  className="order-row"
                   tabIndex={0}
                   aria-label={`Open order ${o.order_no}`}
                   onClick={() => navigate(`/orders/${o.id}`, { state: { from: '/kitchen/history' } })}
@@ -238,16 +291,29 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
                     }
                   }}
                 >
-                  <td><strong>{o.order_no}</strong></td>
-                  <td>{o.customer_name}</td>
-                  <td>{o.order_type === 'reservation'
-                    ? <span className="reservation-highlight">{ORDER_TYPES[o.order_type]}</span>
-                    : (ORDER_TYPES[o.order_type] || o.order_type)}</td>
-                  <td>{o.status === 'missed'
-                    ? <span className="missed-reservation-badge">Missed Reservation</span>
-                    : o.status === 'cancelled'
-                      ? <><span className="badge badge-cancelled">Cancelled</span>{' '}<span className="muted">{dateTime(o.cancelled_at)}</span></>
-                      : <span className="muted">{dateTime(o.served_at)}</span>}</td>
+                  <td data-label="Order"><strong>{o.order_no}</strong></td>
+                  <td data-label="Customer">{o.customer_name}</td>
+                  <td data-label="Order Type">{ORDER_TYPES[o.order_type] || o.order_type}</td>
+                  <td data-label="Date">
+                    <span className="muted kitchen-history-date">
+                      {dateTime(o.status === 'cancelled' ? o.cancelled_at : o.status === 'missed' ? o.scheduled_at : o.served_at)}
+                    </span>
+                  </td>
+                  <td data-label="Status">
+                    {o.status === 'missed'
+                      ? <div className="kitchen-history-status"><span className="badge badge-cancelled">Missed Reservation</span></div>
+                      : o.status === 'cancelled'
+                        ? (
+                            <div className="kitchen-history-status">
+                              <span className="badge badge-cancelled">Cancelled</span>
+                            </div>
+                          )
+                        : (
+                            <div className="kitchen-history-status">
+                              <span className="badge badge-served">Served</span>
+                            </div>
+                          )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -258,14 +324,12 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
           {data?.map((o) => {
             const elapsed = waitTime(o[since])
             const typeLabel = ORDER_TYPES[o.order_type] || o.order_type
+            const visibleCount = visibleItemCounts[o.id] ?? Math.min(3, o.items.length)
             return (
               <article
                 className={`ticket ticket-clickable ${o.special_requests ? 'has-request' : ''} ${o.order_type === 'reservation' ? 'reservation-ticket' : ''} ${expandedOrders[o.id] ? 'ticket-expanded' : ''}`}
                 key={o.id}
-                ref={(element) => {
-                  if (element) ticketRefs.current.set(o.id, element)
-                  else ticketRefs.current.delete(o.id)
-                }}
+                data-order-id={o.id}
                 role="link"
                 tabIndex={0}
                 aria-label={`Open order ${o.order_no}`}
@@ -282,7 +346,7 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
                 <header className="ticket-header">
                   <div className="ticket-header-row">
                     <Link className="ticket-order-link" to={`/orders/${o.id}`}>
-                      <strong className="ticket-order-number">{displayOrderNumber(o.order_no)}</strong>
+                      <strong className="ticket-order-number">{o.order_no}</strong>
                     </Link>
                     <span className={`ticket-pill ticket-wait-pill${elapsed.late ? ' ticket-wait-pill-late' : ''}`}>
                       <Icon name="clock" size={12} />
@@ -313,53 +377,46 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
                 </header>
 
                 <ul className="ticket-items">
-                  {o.items.slice(0, expandedOrders[o.id] ? o.items.length : (visibleItemCounts[o.id] ?? 4)).map((i) => (
+                  {o.items.slice(0, expandedOrders[o.id] ? o.items.length : visibleCount).map((i) => (
                     <li key={i.id}>
                       <span className="ticket-qty">{qty(i.quantity)}×</span>
                       <span>{i.item_name}{i.notes && <div className="note">{i.notes}</div>}</span>
                     </li>
                   ))}
                 </ul>
-                {o.items.length >= 5 && (expandedOrders[o.id] || (visibleItemCounts[o.id] ?? 4) < o.items.length) && (
+                <ul className="ticket-items ticket-items-measure" aria-hidden="true">
+                  {o.items.map((i) => (
+                    <li key={i.id}>
+                      <span className="ticket-qty">{qty(i.quantity)}×</span>
+                      <span>{i.item_name}{i.notes && <div className="note">{i.notes}</div>}</span>
+                    </li>
+                  ))}
+                </ul>
+                {o.items.length > 3 && (
+                  <button type="button" className="link ticket-more ticket-more-measure" tabIndex={-1} aria-hidden="true">
+                    + {o.items.length} more
+                  </button>
+                )}
+                {(expandedOrders[o.id] || visibleCount < o.items.length) && (
                   <button
                     type="button"
                     className="link ticket-more"
                     aria-expanded={!!expandedOrders[o.id]}
                     onClick={() => setExpandedOrders((current) => ({ ...current, [o.id]: !current[o.id] }))}
                   >
-                    {expandedOrders[o.id] ? 'See less' : `See more (${o.items.length - (visibleItemCounts[o.id] ?? 4)})`}
+                    {expandedOrders[o.id] ? 'See less' : `+ ${o.items.length - visibleCount} more`}
                   </button>
                 )}
-
-                <ul className="ticket-items ticket-items-measure" aria-hidden="true">
-                  {o.items.map((i) => (
-                    <li key={i.id}>
-                      <span className="ticket-qty">{qty(i.quantity)}</span>
-                      <span>{i.item_name}{i.notes && <div className="note">{i.notes}</div>}</span>
-                    </li>
-                  ))}
-                </ul>
 
                 <div className="ticket-bottom">
                   {o.special_requests && (
                     <div className="request ticket-special-request">
                       <Icon name="alert" size={16} />
                       <div className="ticket-request-copy">
-                        <strong>SPECIAL REQUEST</strong>
                         <p>{capitalizeFirst(o.special_requests)}</p>
                       </div>
                     </div>
                   )}
-                  <div className="ticket-cancel-wrapper">
-                    <button
-                      type="button"
-                      className="btn ticket-cancel-button"
-                      disabled={cancellationBusy || updatingOrderId !== null}
-                      onClick={() => openCancellation(o)}
-                    >
-                      Cancel order
-                    </button>
-                  </div>
                   {status === 'sent' && (
                     <div className="ticket-start-wrapper">
                       <button className="btn ticket-action ticket-start-button" disabled={updatingOrderId !== null} onClick={() => move(o, 'preparing')}>
@@ -386,90 +443,81 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
           })}
         </div>
       )}
-      {cancellationOrder && (
+      {cancellationOpen && (
         <Modal
-          title={cancellationStep === 'pin' ? 'Owner authorization' : 'Confirm cancellation'}
-          eyebrow={`ORDER ${cancellationOrder.order_no}`}
+          title={cancellationStep === 'select' ? 'Select order to cancel' : cancellationStep === 'pin' ? 'Owner authorization' : 'Confirm cancellation'}
+          eyebrow={cancellationOrder ? `ORDER ${cancellationOrder.order_no}` : 'CANCEL ORDER'}
           showCloseButton
           onClose={closeCancellation}
         >
-          <form className="form" onSubmit={cancellationStep === 'pin' ? verifyCancelPin : confirmCancellation}>
-            <ErrorBox message={cancellationError} />
-            {cancellationStep === 'pin' ? (
-              <>
-                <p>Enter an active owner&apos;s PIN to request cancellation approval.</p>
-                <label>Owner PIN
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    pattern="[0-9]{4,12}"
-                    maxLength={12}
-                    value={cancellationPin}
-                    onChange={(event) => setCancellationPin(event.target.value)}
-                    autoComplete="off"
-                    autoFocus
-                    required
-                  />
+          {cancellationStep === 'select' ? (
+            <form className="form" onSubmit={chooseCancellationOrder}>
+              <ErrorBox message={cancellationError} />
+              <label>Order
+                <select value={selectedOrderId} onChange={(event) => setSelectedOrderId(event.target.value)} required>
+                  <option value="">Choose an order</option>
+                  {(data || []).map((order) => (
+                    <option key={order.id} value={order.id}>{order.order_no} - {capitalizeFirst(order.customer_name)}</option>
+                  ))}
+                </select>
+              </label>
+              <div className="form-actions">
+                <button className="btn btn-danger" disabled={!data?.length}>Continue</button>
+                <button type="button" className="btn" onClick={closeCancellation}>Cancel</button>
+              </div>
+            </form>
+          ) : cancellationStep === 'pin' ? (
+            <form className="form" onSubmit={verifyCancelPin}>
+              <ErrorBox message={cancellationError} />
+              <p>Enter an active owner&apos;s PIN to request cancellation approval.</p>
+              <label>Owner PIN
+                <input type="password" inputMode="numeric" pattern="[0-9]{4,12}" maxLength={12}
+                  value={cancellationPin} onChange={(event) => setCancellationPin(event.target.value)}
+                  autoComplete="off" autoFocus required
+                />
+              </label>
+              <div className="form-actions">
+                <button className="btn btn-primary" disabled={cancellationBusy}>{cancellationBusy ? 'Verifying...' : 'Verify PIN'}</button>
+                <button type="button" className="btn" disabled={cancellationBusy} onClick={closeCancellation}>Cancel</button>
+              </div>
+            </form>
+          ) : (
+            <form className="form" onSubmit={confirmCancellation}>
+              <ErrorBox message={cancellationError} />
+              <p>Are you sure you want to cancel order {cancellationOrder.order_no}?</p>
+              <label>Reason for cancellation
+                <textarea value={cancellationReason} onChange={(event) => setCancellationReason(event.target.value)} maxLength={500} required />
+              </label>
+              {cancellationApproval?.payment_resolution_required && (
+                <label>Payment outcome
+                  <select value={paymentResolution} onChange={(event) => setPaymentResolution(event.target.value)} required>
+                    <option value="">Choose an outcome</option>
+                    <option value="refunded">Customer was refunded</option>
+                    <option value="not_refunded">Customer was not refunded</option>
+                  </select>
                 </label>
-                <div className="form-actions">
-                  <button className="btn btn-primary" disabled={cancellationBusy}>
-                    {cancellationBusy ? 'Verifying...' : 'Verify PIN'}
-                  </button>
-                  <button type="button" className="btn" disabled={cancellationBusy} onClick={closeCancellation}>Cancel</button>
-                </div>
-              </>
-            ) : (
-              <>
-                <p>The owner PIN was verified. Are you sure you want to cancel order {cancellationOrder.order_no}?</p>
-                <label>Reason for cancellation
-                  <textarea
-                    value={cancellationReason}
-                    onChange={(event) => setCancellationReason(event.target.value)}
-                    maxLength={500}
-                    required
-                  />
+              )}
+              {cancellationApproval?.inventory_resolution_required && (
+                <label>Ingredients used for this order
+                  <select value={inventoryResolution} onChange={(event) => setInventoryResolution(event.target.value)} required>
+                    <option value="">Choose an outcome</option>
+                    <option value="consumed">Consumed or wasted - keep stock deducted</option>
+                    <option value="restocked">Fully restocked - add ingredients back to inventory</option>
+                  </select>
                 </label>
-                {cancellationApproval.payment_resolution_required && (
-                  <label>Payment outcome
-                    <select value={paymentResolution} onChange={(event) => setPaymentResolution(event.target.value)} required>
-                      <option value="">Choose an outcome</option>
-                      <option value="refunded">Customer was refunded</option>
-                      <option value="not_refunded">Customer was not refunded</option>
-                    </select>
-                  </label>
-                )}
-                {cancellationApproval.inventory_resolution_required && (
-                  <label>Ingredients used for this order
-                    <select value={inventoryResolution} onChange={(event) => setInventoryResolution(event.target.value)} required>
-                      <option value="">Choose an outcome</option>
-                      <option value="consumed">Consumed or wasted — keep stock deducted</option>
-                      <option value="restocked">Fully restocked — add ingredients back to inventory</option>
-                    </select>
-                  </label>
-                )}
-                {cancellationApproval.inventory_resolution_required && (
-                  <p className="muted">Choose “Fully restocked” only if all deducted ingredients were safely returned to inventory.</p>
-                )}
-                <div className="form-actions">
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={cancellationBusy}
-                    onClick={() => {
-                      setCancellationStep('pin')
-                      setCancellationApproval(null)
-                      setCancellationError('')
-                    }}
-                  >
-                    Back
-                  </button>
-                  <button className="btn btn-danger" disabled={cancellationBusy}>
-                    {cancellationBusy ? 'Cancelling...' : 'Confirm cancellation'}
-                  </button>
-                </div>
-              </>
-            )}
-          </form>
+              )}
+              <div className="form-actions">
+                <button type="button" className="btn" disabled={cancellationBusy} onClick={() => {
+                  setCancellationStep('pin')
+                  setCancellationApproval(null)
+                  setCancellationError('')
+                }}>Back</button>
+                <button className="btn btn-danger" disabled={cancellationBusy}>
+                  {cancellationBusy ? 'Cancelling...' : 'Confirm cancellation'}
+                </button>
+              </div>
+            </form>
+          )}
         </Modal>
       )}
     </>
