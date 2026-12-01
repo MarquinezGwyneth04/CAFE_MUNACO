@@ -21,6 +21,12 @@ router.get(
     if (!Number.isInteger(year) || year < 2000 || year > currentYear) {
       throw httpError(400, `Year must be a whole number from 2000 to ${currentYear}.`);
     }
+    const now = new Date();
+    const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const month = req.query.month === undefined ? currentMonth : String(req.query.month);
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month < '2000-01' || month > currentMonth) {
+      throw httpError(400, `Month must be between 2000-01 and ${currentMonth}.`);
+    }
 
     const [totals] = await rows(
       `SELECT COUNT(*) AS orders, COALESCE(SUM(total), 0) AS sales
@@ -42,6 +48,7 @@ router.get(
     res.json({
       days,
       year,
+      month,
       totals: { ...totals, items_sold: itemsSold.items_sold },
       overview: (await rows(
         `SELECT COALESCE(SUM(CASE WHEN DATE(served_at) = CURDATE() THEN total ELSE 0 END), 0) AS sales_today,
@@ -62,9 +69,10 @@ router.get(
         FROM order_items oi JOIN orders o ON o.id = oi.order_id
         WHERE o.status = 'served'
           AND o.order_no NOT LIKE 'DEMO-ANALYTICS-%'
-          AND o.served_at >= NOW() - INTERVAL ? DAY
+          AND o.served_at >= STR_TO_DATE(CONCAT(?, '-01'), '%Y-%m-%d')
+          AND o.served_at < DATE_ADD(STR_TO_DATE(CONCAT(?, '-01'), '%Y-%m-%d'), INTERVAL 1 MONTH)
         GROUP BY oi.item_name ORDER BY quantity DESC LIMIT 8`,
-        [days]
+        [month, month]
       ),
       by_category: await rows(
         `SELECT COALESCE(mi.category, 'Uncategorized') AS category,
@@ -75,9 +83,10 @@ router.get(
          LEFT JOIN menu_items mi ON mi.id = oi.menu_item_id
          WHERE o.status = 'served'
            AND o.order_no NOT LIKE 'DEMO-ANALYTICS-%'
-           AND o.served_at >= NOW() - INTERVAL ? DAY
+           AND o.served_at >= STR_TO_DATE(CONCAT(?, '-01'), '%Y-%m-%d')
+           AND o.served_at < DATE_ADD(STR_TO_DATE(CONCAT(?, '-01'), '%Y-%m-%d'), INTERVAL 1 MONTH)
          GROUP BY category ORDER BY sales DESC`,
-        [days]
+        [month, month]
       ),
       monthly: await rows(
         `SELECT DATE_FORMAT(months.month_start, '%Y-%m') AS period,
