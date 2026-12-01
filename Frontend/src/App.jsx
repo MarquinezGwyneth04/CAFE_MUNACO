@@ -4,7 +4,6 @@ import Layout from './components/Layout.jsx'
 import { Loading } from './components/ui.jsx'
 import Login from './pages/Login.jsx'
 import Dashboard from './pages/Dashboard.jsx'
-import Profile from './pages/Profile.jsx'
 import Profile from './pages/profile.jsx'
 import OrderList from './modules/cashier/OrderList.jsx'
 import OrderDetails from './modules/cashier/OrderDetails.jsx'
@@ -88,12 +87,6 @@ export default function App() {
             {user.role === 'owner' ? <Navigate to="/inventory?tab=history" replace /> : <StockHistory />}
           </Only>
         } />
-
-        {/* Owner */}
-        <Route path="/inventory-overview" element={<Only roles={['owner']}><Navigate to="/inventory?tab=overview" replace /></Only>} />
-        <Route path="/reports" element={<Navigate to="/dashboard?tab=analytics" replace />} />
-        <Route path="/users" element={<Only roles={['owner']}><Users /></Only>} />
-        <Route path="/menu-management" element={<Only roles={['owner', 'kitchen']}><MenuManagement /></Only>} />
 
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>
