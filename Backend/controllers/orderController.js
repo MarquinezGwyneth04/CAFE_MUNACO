@@ -4,6 +4,11 @@ import {
   verifyOwnerPin,
   assertKitchenCancellationApproval,
 } from '../services/orderCancellationAuthorization.js';
+import {
+  assertKitchenOrderEditApproval,
+  createKitchenOrderEditApproval,
+  hasSameOrderTotal,
+} from '../services/orderEditAuthorization.js';
 import { Router } from 'express';
 import { getRouteHandlerChain } from './routeHandlers.js';
 import { pool } from '../config/db.js';
@@ -11,7 +16,7 @@ import { requireRole } from '../middleware/auth.js';
 import { wrap, httpError, isBlank } from '../utils/http.js';
 import { logActivity } from '../services/activityService.js';
 import { findActiveOwnerPinHashes } from '../models/userModel.js';
-import { ORDER_SELECT, loadOrderItems } from '../models/orderModel.js';
+import { ORDER_SELECT, loadOrderItems, syncOrderItems } from '../models/orderModel.js';
 import {
   isKitchenVisibleStatus,
   KITCHEN_VISIBLE_STATUSES,
@@ -19,10 +24,12 @@ import {
   ORDER_TYPES,
   normalizeScheduledAt,
   stripOrderPrices,
+  validateOrder,
 } from '../services/orderService.js';
 import {
   deductOrderIngredients,
   restockOrderIngredients,
+  snapshotOrderRecipe,
 } from '../services/orderInventoryService.js';
 
 const router = Router();
@@ -179,6 +186,133 @@ router.patch(
 
       await conn.commit();
       res.json({ ok: true });
+    } catch (err) {
+      await conn.rollback();
+      throw err;
+    } finally {
+      conn.release();
+    }
+  })
+);
+
+router.post(
+  '/:id/edit/authorize',
+  requireRole('kitchen'),
+  wrap(async (req, res) => {
+    const [[order]] = await pool.query(
+      'SELECT id, order_no, status, payment_status FROM orders WHERE id = ?',
+      [req.params.id]
+    );
+    if (!order) throw httpError(404, 'Order not found.');
+    if (order.status !== 'sent' || order.payment_status !== 'paid') {
+      throw httpError(409, 'Only paid orders that are still waiting to be prepared can be edited.');
+    }
+
+    await pool.query(
+      'DELETE FROM order_edit_pin_attempts WHERE attempted_at <= NOW() - INTERVAL 1 DAY'
+    );
+    const [[attempts]] = await pool.query(
+      `SELECT COUNT(*) AS attempt_count
+       FROM order_edit_pin_attempts
+       WHERE requested_by = ? AND attempted_at > NOW() - INTERVAL 15 MINUTE`,
+      [req.user.id]
+    );
+    if (Number(attempts.attempt_count) >= 5) {
+      throw httpError(429, 'Too many incorrect PIN attempts. Try again in 15 minutes.');
+    }
+
+    const owners = await findActiveOwnerPinHashes();
+    if (!owners.length) {
+      throw httpError(409, 'An active owner must set an authorization PIN before order edits can be approved.');
+    }
+    const owner = verifyOwnerPin(req.body?.pin, owners);
+    if (!owner) {
+      await pool.query('INSERT INTO order_edit_pin_attempts (requested_by) VALUES (?)', [req.user.id]);
+      throw httpError(403, 'Owner PIN is incorrect.');
+    }
+
+    await pool.query('DELETE FROM order_edit_pin_attempts WHERE requested_by = ?', [req.user.id]);
+    await logActivity(owner.id, 'Order edit authorized', `${order.order_no} edit approved for kitchen`);
+    res.json({
+      approval_token: createKitchenOrderEditApproval(order.id, req.user.id, owner.id),
+      expires_in: 300,
+    });
+  })
+);
+
+router.put(
+  '/:id/edit',
+  requireRole('kitchen'),
+  wrap(async (req, res) => {
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      const [[order]] = await conn.query(
+        `SELECT id, order_no, status, payment_status, total, ingredients_deducted_at
+         FROM orders WHERE id = ? FOR UPDATE`,
+        [req.params.id]
+      );
+      if (!order) throw httpError(404, 'Order not found.');
+      if (order.status !== 'sent' || order.payment_status !== 'paid' || order.ingredients_deducted_at) {
+        throw httpError(409, 'Only paid orders that are still waiting to be prepared can be edited.');
+      }
+
+      const ownerId = assertKitchenOrderEditApproval(req.user, order.id, req.body?.approval_token);
+      const [[owner]] = await conn.query(
+        "SELECT id FROM users WHERE id = ? AND role = 'owner' AND is_active = 1",
+        [ownerId]
+      );
+      if (!owner) throw httpError(403, 'The owner who approved this edit is no longer active.');
+
+      const [oldItems] = await conn.query(
+        'SELECT id, menu_item_id, item_name, quantity, unit_price, notes FROM order_items WHERE order_id = ?',
+        [order.id]
+      );
+      const preservedUnavailable = new Map();
+      oldItems.forEach((item) => {
+        if (item.menu_item_id !== null) preservedUnavailable.set(item.menu_item_id, item);
+        else preservedUnavailable.set(`row:${item.id}`, item);
+      });
+      const { header, items: validatedItems } = await validateOrder(
+        req.body || {},
+        preservedUnavailable,
+        conn,
+        { checkStock: false, preserveUnchangedWithoutRecipe: true }
+      );
+      const originalPriceByMenuItem = new Map(
+        oldItems
+          .filter((item) => item.menu_item_id !== null)
+          .map((item) => [Number(item.menu_item_id), Number(item.unit_price)])
+      );
+      const items = validatedItems.map((item) => (
+        originalPriceByMenuItem.has(Number(item.menu_item_id))
+          ? { ...item, unit_price: originalPriceByMenuItem.get(Number(item.menu_item_id)) }
+          : item
+      ));
+      const total = items.reduce((sum, item) => sum + item.quantity * item.unit_price, 0);
+      if (!hasSameOrderTotal(total, order.total)) {
+        throw httpError(409, 'Changes must keep the paid order total unchanged.');
+      }
+      const previousQuantities = new Map();
+      const updatedQuantities = new Map();
+      for (const item of oldItems) {
+        const key = item.menu_item_id == null ? `row:${item.id}` : `menu:${item.menu_item_id}`;
+        previousQuantities.set(key, (previousQuantities.get(key) || 0) + Number(item.quantity));
+      }
+      for (const item of items) {
+        const key = item.menu_item_id == null ? `row:${item.id}` : `menu:${item.menu_item_id}`;
+        updatedQuantities.set(key, (updatedQuantities.get(key) || 0) + Number(item.quantity));
+      }
+      const itemQuantitiesChanged = previousQuantities.size !== updatedQuantities.size
+        || [...previousQuantities].some(([key, quantity]) => updatedQuantities.get(key) !== quantity);
+
+      await conn.query('UPDATE orders SET ? WHERE id = ?', [header, order.id]);
+      await syncOrderItems(conn, order.id, oldItems, items);
+      await snapshotOrderRecipe(conn, order.id, { checkStock: itemQuantitiesChanged });
+      await logActivity(owner.id, 'Order edit approved', `${order.order_no} kitchen edit approved`, conn);
+      await logActivity(req.user.id, 'Order edited', `${order.order_no} updated before preparation`, conn);
+      await conn.commit();
+      res.json({ id: order.id, order_no: order.order_no });
     } catch (err) {
       await conn.rollback();
       throw err;

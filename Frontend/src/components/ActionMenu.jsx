@@ -36,11 +36,24 @@ export default function ActionMenu({ label, title = label, className = '', trigg
         aria-label={label}
         title={title}
         aria-expanded={open}
-        onClick={() => setOpen((currentlyOpen) => !currentlyOpen)}
+        onClick={(event) => {
+          event.stopPropagation()
+          setOpen((currentlyOpen) => !currentlyOpen)
+        }}
       >
         {trigger}
       </button>
-      {open && <div className={menuClassName} onClick={() => setOpen(false)}>{children}</div>}
+      {open && (
+        <div
+          className={menuClassName}
+          onClick={(event) => {
+            event.stopPropagation()
+            setOpen(false)
+          }}
+        >
+          {children}
+        </div>
+      )}
     </div>
   )
 }

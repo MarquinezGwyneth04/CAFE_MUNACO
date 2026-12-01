@@ -57,7 +57,7 @@ export default function App() {
         <Route path="/orders" element={<Only roles={['cashier', 'owner']}><OrderList /></Only>} />
         <Route path="/orders/new" element={<Only roles={['cashier']}><NewOrder /></Only>} />
         <Route path="/orders/:id" element={<Only roles={['cashier', 'kitchen', 'owner']}><OrderDetails /></Only>} />
-        <Route path="/orders/:id/edit" element={<Only roles={['cashier']}><NewOrder /></Only>} />
+        <Route path="/orders/:id/edit" element={<Only roles={['cashier', 'kitchen']}><NewOrder /></Only>} />
 
         {/* Kitchen */}
         <Route path="/kitchen/orders" element={<Only roles={['kitchen']}><KitchenOrders /></Only>} />

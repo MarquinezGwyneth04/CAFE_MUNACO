@@ -74,6 +74,10 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
   const [inventoryResolution, setInventoryResolution] = useState('')
   const [cancellationError, setCancellationError] = useState('')
   const [cancellationBusy, setCancellationBusy] = useState(false)
+  const [editOrder, setEditOrder] = useState(null)
+  const [editPin, setEditPin] = useState('')
+  const [editError, setEditError] = useState('')
+  const [editBusy, setEditBusy] = useState(false)
 
   useLayoutEffect(() => {
     if (history || !data?.length) return undefined
@@ -162,11 +166,11 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
     }
   }
 
-  function openCancellation() {
+  function openCancellation(order) {
     setCancellationOpen(true)
-    setCancellationOrder(null)
-    setCancellationStep('select')
-    setSelectedOrderId('')
+    setCancellationOrder(order || null)
+    setCancellationStep(order ? 'pin' : 'select')
+    setSelectedOrderId(order ? String(order.id) : '')
     setCancellationPin('')
     setCancellationApproval(null)
     setCancellationReason('')
@@ -181,6 +185,45 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
     setCancellationOrder(null)
     setCancellationApproval(null)
     setCancellationError('')
+  }
+
+  function openOrderEdit(order) {
+    setEditOrder(order)
+    setEditPin('')
+    setEditError('')
+  }
+
+  function closeOrderEdit() {
+    if (editBusy) return
+    setEditOrder(null)
+    setEditPin('')
+    setEditError('')
+  }
+
+  async function authorizeOrderEdit(event) {
+    event.preventDefault()
+    if (!editOrder || editBusy) return
+    setEditError('')
+    setEditBusy(true)
+    try {
+      const approval = await api(`/orders/${editOrder.id}/edit/authorize`, {
+        method: 'POST',
+        body: { pin: editPin },
+      })
+      const orderId = editOrder.id
+      setEditOrder(null)
+      setEditPin('')
+      navigate(`/orders/${orderId}/edit`, {
+        state: {
+          ownerEditApprovalToken: approval.approval_token,
+          returnTo: '/kitchen/orders?status=sent',
+        },
+      })
+    } catch (e) {
+      setEditError(e.message)
+    } finally {
+      setEditBusy(false)
+    }
   }
 
   function chooseCancellationOrder(event) {
@@ -245,22 +288,7 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
 
   return (
     <>
-      <PageHeader title={title}>
-        {!history && (
-          <ActionMenu
-            label="More page actions"
-            title="More actions"
-            className="page-more-menu"
-            triggerClassName="page-more-trigger"
-            menuClassName="page-action-menu"
-            trigger={<Icon name="moreVertical" size={20} />}
-          >
-            <button type="button" className="page-action-option" onClick={openCancellation}>
-              <Icon name="trash" size={16} /> Cancel order
-            </button>
-          </ActionMenu>
-        )}
-      </PageHeader>
+      <PageHeader title={title} />
       {toolbar}
       <ErrorBox message={error || actionError} />
       {loading && !data ? <Loading /> : data?.length === 0 ? <Empty>{empty}</Empty> : history ? (
@@ -325,6 +353,29 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
             const elapsed = waitTime(o[since])
             const typeLabel = ORDER_TYPES[o.order_type] || o.order_type
             const visibleCount = visibleItemCounts[o.id] ?? Math.min(3, o.items.length)
+            const cancelMenu = (
+              <ActionMenu
+                label={`More actions for order ${o.order_no}`}
+                title="More actions"
+                className="ticket-more-menu"
+                triggerClassName="ticket-more-trigger"
+                menuClassName="ticket-action-menu"
+                trigger={<Icon name="moreVertical" size={19} />}
+              >
+                <button
+                  type="button"
+                  className="ticket-action-option"
+                  disabled={o.status !== 'sent'}
+                  title={o.status === 'sent' ? 'Edit before preparation starts' : 'Orders can only be edited while waiting to be prepared'}
+                  onClick={() => openOrderEdit(o)}
+                >
+                  <Icon name="edit" size={16} /> Edit order
+                </button>
+                <button type="button" className="ticket-action-option danger" onClick={() => openCancellation(o)}>
+                  <Icon name="trash" size={16} /> Cancel order
+                </button>
+              </ActionMenu>
+            )
             return (
               <article
                 className={`ticket ticket-clickable ${o.special_requests ? 'has-request' : ''} ${o.order_type === 'reservation' ? 'reservation-ticket' : ''} ${expandedOrders[o.id] ? 'ticket-expanded' : ''}`}
@@ -334,7 +385,7 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
                 tabIndex={0}
                 aria-label={`Open order ${o.order_no}`}
                 onClick={(e) => {
-                  if (!e.target.closest('button, a')) navigate(`/orders/${o.id}`)
+                  if (!e.target.closest('button, a, details')) navigate(`/orders/${o.id}`)
                 }}
                 onKeyDown={(e) => {
                   if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
@@ -376,6 +427,13 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
                   )}
                 </header>
 
+                {o.special_requests && (
+                  <details className="request ticket-special-request">
+                    <summary>Special request</summary>
+                    <p>{capitalizeFirst(o.special_requests)}</p>
+                  </details>
+                )}
+
                 <ul className="ticket-items">
                   {o.items.slice(0, expandedOrders[o.id] ? o.items.length : visibleCount).map((i) => (
                     <li key={i.id}>
@@ -409,20 +467,13 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
                 )}
 
                 <div className="ticket-bottom">
-                  {o.special_requests && (
-                    <div className="request ticket-special-request">
-                      <Icon name="alert" size={16} />
-                      <div className="ticket-request-copy">
-                        <p>{capitalizeFirst(o.special_requests)}</p>
-                      </div>
-                    </div>
-                  )}
                   {status === 'sent' && (
                     <div className="ticket-start-wrapper">
                       <button className="btn ticket-action ticket-start-button" disabled={updatingOrderId !== null} onClick={() => move(o, 'preparing')}>
                         <Icon name="play" size={16} />
                         {updatingOrderId === o.id ? 'Updating...' : 'Start preparing'}
                       </button>
+                      {cancelMenu}
                     </div>
                   )}
                   {status === 'preparing' && (
@@ -430,11 +481,13 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
                       <button className="btn btn-primary wide ticket-action" disabled={updatingOrderId !== null} onClick={() => move(o, 'ready')}>
                         {updatingOrderId === o.id ? 'Updating...' : 'Mark as ready'}
                       </button>
+                      {cancelMenu}
                     </div>
                   )}
                   {status === 'ready' && (
                     <div className="ticket-waiting-wrapper">
                       <p className="muted ticket-waiting">Waiting for service staff to pick it up.</p>
+                      {cancelMenu}
                     </div>
                   )}
                 </div>
@@ -518,6 +571,40 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
               </div>
             </form>
           )}
+        </Modal>
+      )}
+      {editOrder && (
+        <Modal
+          title="Owner authorization"
+          eyebrow={`EDIT ORDER ${editOrder.order_no}`}
+          showCloseButton
+          onClose={closeOrderEdit}
+        >
+          <form className="form" onSubmit={authorizeOrderEdit}>
+            <ErrorBox message={editError} />
+            <p>Enter an active owner&apos;s PIN to edit this order before preparation starts. The paid total must stay the same.</p>
+            <label>Owner PIN
+              <input
+                type="password"
+                inputMode="numeric"
+                pattern="[0-9]{4,12}"
+                maxLength={12}
+                value={editPin}
+                onChange={(event) => setEditPin(event.target.value)}
+                autoComplete="off"
+                autoFocus
+                required
+              />
+            </label>
+            <div className="form-actions">
+              <button className="btn btn-primary" disabled={editBusy}>
+                {editBusy ? 'Verifying...' : 'Verify PIN'}
+              </button>
+              <button type="button" className="btn" disabled={editBusy} onClick={closeOrderEdit}>
+                Cancel
+              </button>
+            </div>
+          </form>
         </Modal>
       )}
     </>
