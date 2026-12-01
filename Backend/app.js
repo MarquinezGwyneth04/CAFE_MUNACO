@@ -28,6 +28,43 @@ try {
       NOT NULL DEFAULT 'pending'
     `);
   }
+
+  const [[ownerPinColumn]] = await pool.query("SHOW COLUMNS FROM users LIKE 'owner_pin_hash'");
+  if (!ownerPinColumn) {
+    await pool.query('ALTER TABLE users ADD COLUMN owner_pin_hash VARCHAR(255) NULL');
+  }
+
+  for (const column of ['requested_by', 'authorized_by']) {
+    const [[existingColumn]] = await pool.query(`SHOW COLUMNS FROM order_cancellations LIKE '${column}'`);
+    if (!existingColumn) {
+      await pool.query(`ALTER TABLE order_cancellations ADD COLUMN ${column} INT(11) NULL`);
+    }
+  }
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS order_cancellation_approvals (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      order_id INT(11) NOT NULL,
+      requested_by INT(11) NOT NULL,
+      authorized_by INT(11) NOT NULL,
+      token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+      expires_at DATETIME NOT NULL,
+      used_at DATETIME NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uq_order_cancellation_approval_token (token_hash),
+      KEY idx_order_cancellation_approval_order (order_id, requested_by, expires_at)
+    ) ENGINE=InnoDB
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS order_cancellation_pin_attempts (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      requested_by INT(11) NOT NULL,
+      attempted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_order_cancellation_pin_attempts (requested_by, attempted_at)
+    ) ENGINE=InnoDB
+  `);
 } catch (err) {
   console.error('\nCould not initialize the database: ' + err.message);
   console.error('Check that MySQL is running in the XAMPP Control Panel, the database "cafe_munaco" was imported,');

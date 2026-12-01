@@ -5,7 +5,7 @@ import { pool } from '../config/db.js';
 
 export const ORDER_STATUSES = ['pending', 'sent', 'preparing', 'ready', 'served', 'cancelled', 'missed'];
 export const ORDER_TYPES = ['dine_in', 'takeout', 'reservation', 'buffet', 'birthday', 'special_event', 'advance_order'];
-export const KITCHEN_VISIBLE_STATUSES = ['sent', 'preparing', 'ready', 'served', 'missed'];
+export const KITCHEN_VISIBLE_STATUSES = ['sent', 'preparing', 'ready', 'served', 'missed', 'cancelled'];
 
 const NEEDS_SCHEDULE = ['reservation', 'buffet', 'birthday', 'special_event', 'advance_order'];
 
@@ -14,8 +14,9 @@ const TRANSITIONS = {
   cashier: { ready: 'served' },
 };
 
-export function isKitchenVisibleStatus(status) {
-  return KITCHEN_VISIBLE_STATUSES.includes(status);
+export function isKitchenVisibleStatus(status, cancellationPreviousStatus) {
+  if (!KITCHEN_VISIBLE_STATUSES.includes(status)) return false;
+  return status !== 'cancelled' || ['sent', 'preparing', 'ready'].includes(cancellationPreviousStatus);
 }
 
 // [WBS 1.2.2] Enforce cashier serving and cancellation transitions.

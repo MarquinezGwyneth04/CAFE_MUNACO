@@ -1,9 +1,16 @@
+import {
+  createOwnerApprovalToken,
+  hashOwnerApprovalToken,
+  verifyOwnerPin,
+  assertKitchenCancellationApproval,
+} from '../services/orderCancellationAuthorization.js';
 import { Router } from 'express';
 import { getRouteHandlerChain } from './routeHandlers.js';
 import { pool } from '../config/db.js';
 import { requireRole } from '../middleware/auth.js';
 import { wrap, httpError, isBlank } from '../utils/http.js';
 import { logActivity } from '../services/activityService.js';
+import { findActiveOwnerPinHashes } from '../models/userModel.js';
 import { ORDER_SELECT, loadOrderItems } from '../models/orderModel.js';
 import {
   isKitchenVisibleStatus,
@@ -41,7 +48,11 @@ router.get(
       }
     }
     if (req.user.role === 'kitchen') {
-      where.push('o.status IN (?)');
+      where.push(`o.status IN (?)
+        AND (o.status <> 'cancelled' OR EXISTS (
+          SELECT 1 FROM order_cancellations c
+          WHERE c.order_id = o.id AND c.previous_status IN ('sent', 'preparing', 'ready')
+        ))`);
       params.push(KITCHEN_VISIBLE_STATUSES);
     }
     if (req.query.type && ORDER_TYPES.includes(req.query.type)) {
@@ -84,16 +95,24 @@ router.get(
   wrap(async (req, res) => {
     const [rows] = await pool.query(`${ORDER_SELECT} WHERE o.id = ?`, [req.params.id]);
     const order = rows[0];
-    if (!order || (req.user.role === 'kitchen' && !isKitchenVisibleStatus(order.status))) {
+    if (!order) throw httpError(404, 'Order not found.');
+    const [[cancellation]] = await pool.query(
+      `SELECT c.reason, c.payment_resolution, c.inventory_resolution, c.previous_status,
+              c.requested_by, c.authorized_by, c.created_at,
+              cancelled_by.full_name AS cancelled_by_name,
+              requested_by.full_name AS requested_by_name,
+              authorized_by.full_name AS authorized_by_name
+       FROM order_cancellations c
+       JOIN users cancelled_by ON cancelled_by.id = c.cancelled_by
+       LEFT JOIN users requested_by ON requested_by.id = c.requested_by
+       LEFT JOIN users authorized_by ON authorized_by.id = c.authorized_by
+       WHERE c.order_id = ?`,
+      [order.id]
+    );
+    if (req.user.role === 'kitchen' && !isKitchenVisibleStatus(order.status, cancellation?.previous_status)) {
       throw httpError(404, 'Order not found.');
     }
     order.items = (await loadOrderItems([order.id])).get(order.id) || [];
-    const [[cancellation]] = await pool.query(
-      `SELECT c.reason, c.payment_resolution, c.inventory_resolution, c.previous_status,
-              c.created_at, u.full_name AS cancelled_by_name
-       FROM order_cancellations c JOIN users u ON u.id = c.cancelled_by WHERE c.order_id = ?`,
-      [order.id]
-    );
     order.cancellation = cancellation || null;
     res.json(stripOrderPrices(order, req.user.role));
   })
@@ -173,8 +192,62 @@ router.patch(
 // [WBS 4.3.1] Monitor and cancel orders with payment and inventory resolutions.
 // ---------------------------------------------------------------- cancel / void
 router.post(
+  '/:id/cancel/authorize',
+  requireRole('kitchen'),
+  wrap(async (req, res) => {
+    const [[order]] = await pool.query(
+      'SELECT id, status, payment_status FROM orders WHERE id = ?',
+      [req.params.id]
+    );
+    if (!order) throw httpError(404, 'Order not found.');
+    if (!['sent', 'preparing', 'ready'].includes(order.status)) {
+      throw httpError(409, 'Only active kitchen orders can be cancelled.');
+    }
+
+    await pool.query(
+      'DELETE FROM order_cancellation_pin_attempts WHERE attempted_at <= NOW() - INTERVAL 1 DAY'
+    );
+    const [[attempts]] = await pool.query(
+      `SELECT COUNT(*) AS attempt_count
+       FROM order_cancellation_pin_attempts
+       WHERE requested_by = ? AND attempted_at > NOW() - INTERVAL 15 MINUTE`,
+      [req.user.id]
+    );
+    if (Number(attempts.attempt_count) >= 5) {
+      throw httpError(429, 'Too many incorrect PIN attempts. Try again in 15 minutes.');
+    }
+
+    const owners = await findActiveOwnerPinHashes();
+    if (!owners.length) {
+      throw httpError(409, 'An active owner must set an authorization PIN before cancellations can be approved.');
+    }
+    const owner = verifyOwnerPin(req.body?.pin, owners);
+    if (!owner) {
+      await pool.query('INSERT INTO order_cancellation_pin_attempts (requested_by) VALUES (?)', [req.user.id]);
+      throw httpError(403, 'Owner PIN is incorrect.');
+    }
+
+    await pool.query('DELETE FROM order_cancellation_pin_attempts WHERE requested_by = ?', [req.user.id]);
+    await pool.query('DELETE FROM order_cancellation_approvals WHERE expires_at <= NOW() OR used_at IS NOT NULL');
+    const approvalToken = createOwnerApprovalToken();
+    await pool.query(
+      `INSERT INTO order_cancellation_approvals
+         (order_id, requested_by, authorized_by, token_hash, expires_at)
+       VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 5 MINUTE))`,
+      [order.id, req.user.id, owner.id, hashOwnerApprovalToken(approvalToken)]
+    );
+    res.json({
+      approval_token: approvalToken,
+      expires_in: 300,
+      payment_resolution_required: order.payment_status === 'paid',
+      inventory_resolution_required: ['preparing', 'ready'].includes(order.status),
+    });
+  })
+);
+
+router.post(
   '/:id/cancel',
-  requireRole('cashier', 'owner'),
+  requireRole('cashier', 'owner', 'kitchen'),
   wrap(async (req, res) => {
     const conn = await pool.getConnection();
     try {
@@ -189,10 +262,42 @@ router.post(
         throw httpError(409, 'Served or already cancelled orders cannot be cancelled.');
       }
 
-      const ownerApproved = req.user.role === 'owner';
+      const isKitchenRequest = req.user.role === 'kitchen';
+      const ownerApproved = req.user.role === 'owner' || isKitchenRequest;
       const cashierDraft = req.user.role === 'cashier' && order.status === 'pending' && order.payment_status === 'unpaid';
       if (!ownerApproved && !cashierDraft) {
         throw httpError(403, 'Only an owner can cancel a paid or kitchen-sent order.');
+      }
+
+      let approval = null;
+      let authorizedBy = req.user.role === 'owner' ? req.user.id : null;
+      if (isKitchenRequest) {
+        const approvalToken = String(req.body?.approval_token || '');
+        if (!approvalToken || approvalToken.length > 128) {
+          throw httpError(403, 'A valid owner PIN approval is required to cancel this order.');
+        }
+        const [approvals] = await conn.query(
+          `SELECT id, order_id, requested_by, authorized_by
+           FROM order_cancellation_approvals
+           WHERE token_hash = ? AND order_id = ? AND requested_by = ?
+             AND expires_at > NOW() AND used_at IS NULL
+           FOR UPDATE`,
+          [hashOwnerApprovalToken(approvalToken), order.id, req.user.id]
+        );
+        approval = approvals[0];
+        if (!approval) {
+          throw httpError(403, 'A valid owner PIN approval is required to cancel this order.');
+        }
+        const [[authorizingOwner]] = await conn.query(
+          'SELECT id, role, is_active FROM users WHERE id = ? FOR UPDATE',
+          [approval.authorized_by]
+        );
+        authorizedBy = assertKitchenCancellationApproval(
+          req.user,
+          order.id,
+          approval,
+          authorizingOwner
+        );
       }
 
       const reason = ownerApproved ? String(req.body?.reason || '').trim() : 'Cancelled by cashier before payment.';
@@ -220,12 +325,28 @@ router.post(
         }
       }
 
-      await conn.query("UPDATE orders SET status = 'cancelled' WHERE id = ?", [order.id]);
+      if (approval) {
+        const [consumed] = await conn.query(
+          `UPDATE order_cancellation_approvals
+           SET used_at = NOW()
+           WHERE id = ? AND used_at IS NULL AND expires_at > NOW()`,
+          [approval.id]
+        );
+        if (!consumed.affectedRows) {
+          throw httpError(403, 'The owner PIN approval expired. Request approval again.');
+        }
+      }
+
+      const [updated] = await conn.query(
+        "UPDATE orders SET status = 'cancelled' WHERE id = ? AND status = ?",
+        [order.id, order.status]
+      );
+      if (!updated.affectedRows) throw httpError(409, 'This order changed before cancellation. Refresh and try again.');
       await conn.query(
         `INSERT INTO order_cancellations
-           (order_id, cancelled_by, previous_status, reason, payment_resolution, inventory_resolution)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [order.id, req.user.id, order.status, reason, paymentResolution, inventoryResolution]
+           (order_id, cancelled_by, requested_by, authorized_by, previous_status, reason, payment_resolution, inventory_resolution)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [order.id, req.user.id, req.user.id, authorizedBy, order.status, reason, paymentResolution, inventoryResolution]
       );
       const inventoryNote = inventoryResolution === 'consumed'
         ? ' (ingredients consumed or wasted)'
@@ -235,7 +356,7 @@ router.post(
       const activityDetails = `${order.order_no}: ${reason}${paymentResolution === 'refunded' ? ' (refunded)' : paymentResolution === 'not_refunded' ? ' (not refunded)' : ''}${inventoryNote}`.slice(0, 255);
       await logActivity(
         req.user.id,
-        ownerApproved ? 'Order voided' : 'Order cancelled',
+        req.user.role === 'owner' ? 'Order voided' : 'Order cancelled',
         activityDetails,
         conn
       );

@@ -5,7 +5,8 @@ import { pool } from '../config/db.js';
 // Shared order projection used by cashier, kitchen, and owner order reads.
 export const ORDER_SELECT = `
   SELECT o.*, cu.full_name AS created_by_name, ku.full_name AS prepared_by_name,
-         (SELECT COALESCE(SUM(quantity), 0) FROM order_items oi WHERE oi.order_id = o.id) AS item_count
+         (SELECT COALESCE(SUM(quantity), 0) FROM order_items oi WHERE oi.order_id = o.id) AS item_count,
+         (SELECT c.created_at FROM order_cancellations c WHERE c.order_id = o.id LIMIT 1) AS cancelled_at
   FROM orders o
   JOIN users cu ON cu.id = o.created_by
   LEFT JOIN users ku ON ku.id = o.prepared_by`;
