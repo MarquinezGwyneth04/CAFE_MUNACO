@@ -11,6 +11,8 @@ export default function Profile() {
   const [nameMsg, setNameMsg] = useState({ ok: '', err: '' })
   const [pw, setPw] = useState({ current_password: '', new_password: '', confirm: '' })
   const [pwMsg, setPwMsg] = useState({ ok: '', err: '' })
+  const [ownerPin, setOwnerPin] = useState({ current_password: '', pin: '', confirm_pin: '' })
+  const [ownerPinMsg, setOwnerPinMsg] = useState({ ok: '', err: '' })
 
   async function saveName(e) {
     e.preventDefault()
@@ -37,6 +39,29 @@ export default function Profile() {
     }
   }
 
+  async function saveOwnerPin(e) {
+    e.preventDefault()
+    setOwnerPinMsg({ ok: '', err: '' })
+    if (ownerPin.pin !== ownerPin.confirm_pin) {
+      setOwnerPinMsg({ ok: '', err: 'The owner PIN entries do not match.' })
+      return
+    }
+    try {
+      await api('/auth/owner-pin', {
+        method: 'PUT',
+        body: {
+          current_password: ownerPin.current_password,
+          pin: ownerPin.pin,
+          confirm_pin: ownerPin.confirm_pin,
+        },
+      })
+      setOwnerPin({ current_password: '', pin: '', confirm_pin: '' })
+      setOwnerPinMsg({ ok: 'Owner authorization PIN saved.', err: '' })
+    } catch (err) {
+      setOwnerPinMsg({ ok: '', err: err.message })
+    }
+  }
+
   return (
     <>
       <PageHeader title="My Profile" subtitle={`${ROLE_LABEL[user.role]} · signed in as ${user.username}`} />
@@ -59,6 +84,49 @@ export default function Profile() {
           <label>Confirm new password<input type="password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} autoComplete="new-password" /></label>
           <button className="btn btn-primary">Change password</button>
         </form>
+
+        {user.role === 'owner' && (
+          <form className="panel form" onSubmit={saveOwnerPin}>
+            <h2>Owner authorization PIN</h2>
+            <ErrorBox message={ownerPinMsg.err} />
+            {ownerPinMsg.ok && <div className="alert alert-ok">{ownerPinMsg.ok}</div>}
+            <p className="muted">Set a separate PIN for approving Kitchen order cancellations.</p>
+            <label>Current password
+              <input
+                type="password"
+                value={ownerPin.current_password}
+                onChange={(e) => setOwnerPin({ ...ownerPin, current_password: e.target.value })}
+                autoComplete="current-password"
+                required
+              />
+            </label>
+            <label>New PIN (4–12 digits)
+              <input
+                type="password"
+                inputMode="numeric"
+                pattern="[0-9]{4,12}"
+                maxLength={12}
+                value={ownerPin.pin}
+                onChange={(e) => setOwnerPin({ ...ownerPin, pin: e.target.value })}
+                autoComplete="new-password"
+                required
+              />
+            </label>
+            <label>Confirm PIN
+              <input
+                type="password"
+                inputMode="numeric"
+                pattern="[0-9]{4,12}"
+                maxLength={12}
+                value={ownerPin.confirm_pin}
+                onChange={(e) => setOwnerPin({ ...ownerPin, confirm_pin: e.target.value })}
+                autoComplete="new-password"
+                required
+              />
+            </label>
+            <button className="btn btn-primary">Save owner PIN</button>
+          </form>
+        )}
       </div>
     </>
   )
