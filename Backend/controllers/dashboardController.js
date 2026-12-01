@@ -72,8 +72,11 @@ router.get(
     // [WBS 4.1.1] Display owner overview dashboard.
     return res.json({
       stats: {
-        today_sales: await one("SELECT COALESCE(SUM(total), 0) FROM orders WHERE status = 'served' AND DATE(served_at) = CURDATE()"),
-        today_orders: await one("SELECT COUNT(*) FROM orders WHERE DATE(created_at) = CURDATE() AND status <> 'cancelled'"),
+        today_sales: await one("SELECT COALESCE(SUM(total), 0) FROM orders WHERE status = 'served' AND order_no NOT LIKE 'DEMO-ANALYTICS-%' AND DATE(served_at) = CURDATE()"),
+        total_served: await one("SELECT COUNT(*) FROM orders WHERE status = 'served' AND order_no NOT LIKE 'DEMO-ANALYTICS-%'"),
+        today_takeout_orders: await one("SELECT COUNT(*) FROM orders WHERE order_type = 'takeout' AND order_no NOT LIKE 'DEMO-ANALYTICS-%' AND DATE(created_at) = CURDATE() AND status <> 'cancelled'"),
+        today_dine_in_orders: await one("SELECT COUNT(*) FROM orders WHERE order_type = 'dine_in' AND DATE(created_at) = CURDATE() AND status <> 'cancelled'"),
+        today_reservations: await one("SELECT COUNT(*) FROM orders WHERE order_type = 'reservation' AND DATE(scheduled_at) = CURDATE() AND status <> 'cancelled'"),
         active_orders: await one("SELECT COUNT(*) FROM orders WHERE status IN ('sent','preparing','ready')"),
         low_stock: await one(`SELECT COUNT(*) FROM inventory_items WHERE ${LOW}`),
         active_staff: await one("SELECT COUNT(*) FROM users WHERE is_active = 1 AND role <> 'owner'"),

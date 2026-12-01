@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { getRouteHandlerChain } from '../../../controllers/routeHandlers.js';
 import { pool } from '../../../config/db.js';
 import { requireRole } from '../../../middleware/auth.js';
-import { wrap } from '../../../utils/http.js';
+import { httpError, wrap } from '../../../utils/http.js';
 
 const router = Router();
 router.use(requireRole('owner'));
@@ -16,38 +16,54 @@ router.get(
   '/summary',
   wrap(async (req, res) => {
     const days = Math.min(Math.max(Number(req.query.days) || 30, 1), 365);
+    const currentYear = new Date().getFullYear();
+    const year = req.query.year === undefined ? currentYear : Number(req.query.year);
+    if (!Number.isInteger(year) || year < 2000 || year > currentYear) {
+      throw httpError(400, `Year must be a whole number from 2000 to ${currentYear}.`);
+    }
 
     const [totals] = await rows(
       `SELECT COUNT(*) AS orders, COALESCE(SUM(total), 0) AS sales
-       FROM orders WHERE status = 'served' AND served_at >= NOW() - INTERVAL ? DAY`,
+       FROM orders
+       WHERE status = 'served'
+         AND order_no NOT LIKE 'DEMO-ANALYTICS-%'
+         AND served_at >= NOW() - INTERVAL ? DAY`,
       [days]
     );
     const [itemsSold] = await rows(
       `SELECT COALESCE(SUM(oi.quantity), 0) AS items_sold
        FROM order_items oi JOIN orders o ON o.id = oi.order_id
-       WHERE o.status = 'served' AND o.served_at >= NOW() - INTERVAL ? DAY`,
+       WHERE o.status = 'served'
+         AND o.order_no NOT LIKE 'DEMO-ANALYTICS-%'
+         AND o.served_at >= NOW() - INTERVAL ? DAY`,
       [days]
     );
 
     res.json({
       days,
+      year,
       totals: { ...totals, items_sold: itemsSold.items_sold },
       overview: (await rows(
         `SELECT COALESCE(SUM(CASE WHEN DATE(served_at) = CURDATE() THEN total ELSE 0 END), 0) AS sales_today,
                 COALESCE(SUM(total), 0) AS total_revenue
-         FROM orders WHERE status = 'served'`
+        FROM orders WHERE status = 'served' AND order_no NOT LIKE 'DEMO-ANALYTICS-%'`
       ))[0],
       daily: await rows(
         `SELECT DATE_FORMAT(served_at, '%Y-%m-%d') AS day, COUNT(*) AS orders, SUM(total) AS sales
-         FROM orders WHERE status = 'served' AND served_at >= NOW() - INTERVAL ? DAY
-         GROUP BY day ORDER BY day`,
+        FROM orders
+        WHERE status = 'served'
+          AND order_no NOT LIKE 'DEMO-ANALYTICS-%'
+          AND served_at >= NOW() - INTERVAL ? DAY
+        GROUP BY day ORDER BY day`,
         [days]
       ),
       top_items: await rows(
         `SELECT oi.item_name, SUM(oi.quantity) AS quantity, SUM(oi.quantity * oi.unit_price) AS sales
-         FROM order_items oi JOIN orders o ON o.id = oi.order_id
-         WHERE o.status = 'served' AND o.served_at >= NOW() - INTERVAL ? DAY
-         GROUP BY oi.item_name ORDER BY quantity DESC LIMIT 8`,
+        FROM order_items oi JOIN orders o ON o.id = oi.order_id
+        WHERE o.status = 'served'
+          AND o.order_no NOT LIKE 'DEMO-ANALYTICS-%'
+          AND o.served_at >= NOW() - INTERVAL ? DAY
+        GROUP BY oi.item_name ORDER BY quantity DESC LIMIT 8`,
         [days]
       ),
       by_category: await rows(
@@ -57,19 +73,58 @@ router.get(
          FROM order_items oi
          JOIN orders o ON o.id = oi.order_id
          LEFT JOIN menu_items mi ON mi.id = oi.menu_item_id
-         WHERE o.status = 'served' AND o.served_at >= NOW() - INTERVAL ? DAY
+         WHERE o.status = 'served'
+           AND o.order_no NOT LIKE 'DEMO-ANALYTICS-%'
+           AND o.served_at >= NOW() - INTERVAL ? DAY
          GROUP BY category ORDER BY sales DESC`,
         [days]
       ),
       monthly: await rows(
-        `SELECT DATE_FORMAT(served_at, '%Y-%m') AS period, COUNT(*) AS orders, SUM(total) AS sales
-         FROM orders WHERE status = 'served' AND served_at >= DATE_SUB(CURDATE(), INTERVAL 11 MONTH)
-         GROUP BY period ORDER BY period`
+        `SELECT DATE_FORMAT(months.month_start, '%Y-%m') AS period,
+                COUNT(o.id) AS orders,
+                COALESCE(SUM(o.total), 0) AS sales
+         FROM (
+           SELECT DATE_ADD(
+             STR_TO_DATE(CONCAT(?, '-01-01'), '%Y-%m-%d'),
+             INTERVAL month_numbers.month_number MONTH
+           ) AS month_start
+           FROM (
+             SELECT 0 AS month_number UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL
+             SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL
+             SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL
+             SELECT 9 UNION ALL SELECT 10 UNION ALL SELECT 11
+           ) AS month_numbers
+         ) AS months
+         LEFT JOIN orders o
+           ON o.status = 'served'
+          AND o.order_no NOT LIKE 'DEMO-ANALYTICS-%'
+          AND o.served_at >= months.month_start
+          AND o.served_at < DATE_ADD(months.month_start, INTERVAL 1 MONTH)
+         GROUP BY months.month_start
+         ORDER BY months.month_start`,
+        [year]
       ),
       yearly: await rows(
-        `SELECT DATE_FORMAT(served_at, '%Y') AS period, COUNT(*) AS orders, SUM(total) AS sales
-         FROM orders WHERE status = 'served' AND served_at >= DATE_SUB(CURDATE(), INTERVAL 4 YEAR)
-         GROUP BY period ORDER BY period`
+        `SELECT years.calendar_year AS period,
+                COUNT(o.id) AS orders,
+                COALESCE(SUM(o.total), 0) AS sales
+         FROM (
+           SELECT YEAR(CURDATE()) - year_offsets.year_offset AS calendar_year
+           FROM (
+             SELECT 0 AS year_offset UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL
+             SELECT 3 UNION ALL SELECT 4
+           ) AS year_offsets
+         ) AS years
+         LEFT JOIN orders o
+           ON o.status = 'served'
+          AND o.order_no NOT LIKE 'DEMO-ANALYTICS-%'
+          AND o.served_at >= STR_TO_DATE(CONCAT(years.calendar_year, '-01-01'), '%Y-%m-%d')
+          AND o.served_at < DATE_ADD(
+            STR_TO_DATE(CONCAT(years.calendar_year, '-01-01'), '%Y-%m-%d'),
+            INTERVAL 1 YEAR
+          )
+         GROUP BY years.calendar_year
+         ORDER BY years.calendar_year`
       ),
     });
   })

@@ -16,7 +16,6 @@ export const STATUS_LABEL = {
   ready: 'Ready',
   served: 'Served',
   cancelled: 'Cancelled',
-  missed: 'Missed Reservation',
 }
 
 export const ORDER_TYPES = {
@@ -59,6 +58,18 @@ export function peso(value) {
   const number = Number(value)
   return Number.isFinite(number)
     ? new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(number)
+    : String(value ?? '')
+}
+
+export function formatCurrencyAxis(value) {
+  const number = Number(value)
+  return Number.isFinite(number)
+    ? new Intl.NumberFormat('en-PH', {
+      style: 'currency',
+      currency: 'PHP',
+      notation: 'compact',
+      maximumFractionDigits: 1,
+    }).format(number)
     : String(value ?? '')
 }
 
