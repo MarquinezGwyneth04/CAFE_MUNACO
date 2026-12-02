@@ -17,6 +17,36 @@ const reportPeso = (value) => {
     : String(value ?? '')
 }
 
+function OrderTypeChart({ rows, days }) {
+  const counts = new Map(rows.map((row) => [row.order_type, Number(row.orders) || 0]))
+  const types = ['dine_in', 'takeout', 'reservation'].map((type) => ({
+    type,
+    label: ORDER_TYPES[type],
+    orders: counts.get(type) || 0,
+  }))
+  const maxOrders = Math.max(1, ...types.map((type) => type.orders))
+
+  return (
+    <section className="stat order-type-chart" aria-label={`Served orders by type in the last ${days} days`}>
+      <div className="order-type-chart-heading">
+        <strong>Order types</strong>
+        <span className="stat-label">(last {days} days)</span>
+      </div>
+      <ul className="order-type-chart-list">
+        {types.map((item) => (
+          <li key={item.type}>
+            <span>{item.label}</span>
+            <span className="order-type-chart-track" aria-hidden="true">
+              <span style={{ width: `${(item.orders / maxOrders) * 100}%` }} />
+            </span>
+            <strong>{qty(item.orders)}</strong>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 function dailySeries(rows, days) {
   const salesByDay = new Map(rows.map((row) => [row.day, row]))
   const today = new Date()
@@ -464,17 +494,10 @@ export default function Reports() {
               <span className="report-total-revenue-caption">From served orders</span>
             </section>
             <div className="stats reports-summary-stats">
-              <StatCard
-                label={r.totals.top_order_type
-                  ? `Top type (last ${days} days)`
-                  : `No served orders in last ${days} days`}
-                value={r.totals.top_order_type
-                  ? ORDER_TYPES[r.totals.top_order_type.order_type] || r.totals.top_order_type.order_type
-                  : '—'}
-              />
               <StatCard label={`Sales (last ${days} days)`} value={reportPeso(r.totals.sales)} />
               <StatCard label={`Orders served (last ${days} days)`} value={qty(r.totals.orders)} />
               <StatCard label={`Products sold (last ${days} days)`} value={qty(r.totals.items_sold)} />
+              <OrderTypeChart rows={r.totals.order_types || []} days={days} />
             </div>
           </div>
         </>

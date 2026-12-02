@@ -5,6 +5,7 @@ import { useFetch } from '../../hooks.js'
 import { qs } from '../../services/api.js'
 import { Empty, ErrorBox, Loading, PageHeader, StatusBadge } from '../../components/ui.jsx'
 import { ORDER_TYPES, STATUS_LABEL, dateTime, peso, qty } from '../../utils.js'
+import Icon from '../../components/Icon.jsx'
 
 // Used for "Order List" (cashier) and "Orders" (owner)
 // [WBS 1.2.1] Display order list and order details.
@@ -21,58 +22,74 @@ export default function OrderList() {
     <>
       <PageHeader
         title={user.role === 'owner' ? 'Orders' : 'Order List'}
+        className="orders-page-header"
       >
         {user.role === 'cashier' && <Link className="btn btn-primary" to="/orders/new">New order</Link>}
       </PageHeader>
 
-      <div className="filters">
-        <input className="search" placeholder="Search order number or customer" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
-          <option value="">All statuses</option>
-          {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
-        <select value={type} onChange={(e) => setType(e.target.value)} aria-label="Order type">
-          <option value="">All order types</option>
-          {Object.entries(ORDER_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
-      </div>
-
-      <ErrorBox message={error} />
-      {loading && !data ? <Loading /> : data?.length === 0 ? (
-        <Empty>No orders found. {user.role === 'cashier' && 'Create one with “New order”.'}</Empty>
-      ) : (
-        <div className="table-wrap orders-table-wrap">
-          <table className="orders-table">
-            <thead>
-              <tr><th>Order</th><th>Customer</th><th>Items</th><th className="num">Total</th><th>Status</th><th>Created</th></tr>
-            </thead>
-            <tbody>
-              {data?.map((o) => (
-                <tr
-                  key={o.id}
-                  className="order-row"
-                  tabIndex={0}
-                  aria-label={`View order ${o.order_no}`}
-                  onClick={() => navigate(`/orders/${o.id}`)}
-                  onKeyDown={(e) => {
-                    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
-                      e.preventDefault()
-                      navigate(`/orders/${o.id}`)
-                    }
-                  }}
-                >
-                  <td data-label="Order"><strong>{o.order_no}</strong></td>
-                  <td data-label="Customer">{o.customer_name}</td>
-                  <td data-label="Items">{qty(o.item_count)}</td>
-                  <td className="num" data-label="Total">{peso(o.total)}</td>
-                  <td data-label="Status"><StatusBadge status={o.status} /></td>
-                  <td className="muted" data-label="Created">{dateTime(o.created_at)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <div className="orders-list-panel">
+        <div className="filters orders-page-filters">
+          <label className="orders-search-field">
+            <Icon name="search" size={19} />
+            <input
+              className="search"
+              aria-label="Search order number or customer"
+              placeholder="Search order number or customer"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </label>
+          <div className="orders-select-wrap">
+            <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
+              <option value="">All statuses</option>
+              {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </div>
+          <div className="orders-select-wrap">
+            <select value={type} onChange={(e) => setType(e.target.value)} aria-label="Order type">
+              <option value="">All order types</option>
+              {Object.entries(ORDER_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </div>
         </div>
-      )}
+
+        <ErrorBox message={error} />
+        {loading && !data ? <Loading /> : data?.length === 0 ? (
+          <Empty>No orders found. {user.role === 'cashier' && 'Create one with “New order”.'}</Empty>
+        ) : (
+          <div className="table-wrap orders-table-wrap">
+            <table className="orders-table">
+              <thead>
+                <tr><th>Order</th><th>Customer</th><th>Items</th><th className="num">Total</th><th>Status</th><th>Created</th></tr>
+              </thead>
+              <tbody>
+                {data?.map((o) => (
+                  <tr
+                    key={o.id}
+                    className="order-row"
+                    tabIndex={0}
+                    aria-label={`View order ${o.order_no}`}
+                    onClick={() => navigate(`/orders/${o.id}`)}
+                    onKeyDown={(e) => {
+                      if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault()
+                        navigate(`/orders/${o.id}`)
+                      }
+                    }}
+                  >
+                    <td data-label="Order"><strong>{o.order_no}</strong></td>
+                    <td data-label="Customer">{o.customer_name}</td>
+                    <td data-label="Items">{qty(o.item_count)}</td>
+                    <td className="num" data-label="Total">{peso(o.total)}</td>
+                    <td data-label="Status"><StatusBadge status={o.status} /></td>
+                    <td className="muted" data-label="Created">{dateTime(o.created_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
 
     </>
   )
