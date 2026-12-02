@@ -78,11 +78,13 @@ router.get(
         today_dine_in_orders: await one("SELECT COUNT(*) FROM orders WHERE order_type = 'dine_in' AND DATE(created_at) = CURDATE() AND status <> 'cancelled'"),
         today_reservations: await one("SELECT COUNT(*) FROM orders WHERE order_type = 'reservation' AND DATE(scheduled_at) = CURDATE() AND status <> 'cancelled'"),
         active_orders: await one("SELECT COUNT(*) FROM orders WHERE status IN ('sent','preparing','ready')"),
-        low_stock: await one(`SELECT COUNT(*) FROM inventory_items WHERE ${LOW}`),
+        low_stock: await one(`SELECT COUNT(*) FROM inventory_items WHERE ${LOW} AND quantity > 0`),
+        out_of_stock: await one('SELECT COUNT(*) FROM inventory_items WHERE quantity <= 0'),
         active_staff: await one("SELECT COUNT(*) FROM users WHERE is_active = 1 AND role <> 'owner'"),
       },
       order_status: await many("SELECT status, COUNT(*) AS count FROM orders WHERE DATE(created_at) = CURDATE() GROUP BY status"),
-      low_items: await many(`SELECT id, name, unit, quantity, reorder_level FROM inventory_items WHERE ${LOW} ORDER BY quantity / NULLIF(reorder_level, 0) LIMIT 5`),
+      low_items: await many(`SELECT id, name, unit, quantity, reorder_level FROM inventory_items WHERE ${LOW} AND quantity > 0 ORDER BY quantity / NULLIF(reorder_level, 0) LIMIT 5`),
+      out_items: await many('SELECT id, name, unit, quantity, reorder_level FROM inventory_items WHERE quantity <= 0 ORDER BY name LIMIT 5'),
       activity: await many(
         `SELECT a.id, a.action, a.details, a.created_at, u.full_name, u.role
          FROM activity_log a JOIN users u ON u.id = a.user_id ORDER BY a.created_at DESC, a.id DESC LIMIT 10`

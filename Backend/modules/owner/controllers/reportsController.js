@@ -44,15 +44,15 @@ router.get(
          AND o.served_at >= NOW() - INTERVAL ? DAY`,
       [days]
     );
-    const [topOrderType] = await rows(
+    const orderTypes = await rows(
       `SELECT order_type, COUNT(*) AS orders
        FROM orders
        WHERE status = 'served'
          AND order_no NOT LIKE 'DEMO-ANALYTICS-%'
          AND served_at >= NOW() - INTERVAL ? DAY
+         AND order_type IN ('dine_in', 'takeout', 'reservation')
        GROUP BY order_type
-       ORDER BY orders DESC, order_type ASC
-       LIMIT 1`,
+       ORDER BY order_type`,
       [days]
     );
 
@@ -63,7 +63,7 @@ router.get(
       totals: {
         ...totals,
         items_sold: itemsSold.items_sold,
-        top_order_type: topOrderType || null,
+        order_types: orderTypes,
       },
       overview: (await rows(
         `SELECT COALESCE(SUM(CASE WHEN DATE(served_at) = CURDATE() THEN total ELSE 0 END), 0) AS sales_today,
