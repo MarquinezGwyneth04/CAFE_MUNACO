@@ -195,30 +195,35 @@ function Body({ role, d }) {
           <StatCard label="Stock updates today" value={s.movements_today} />
         </div>
         <div className="grid-2">
-          <section className="panel">
+          <section className="panel dashboard-inventory-panel">
             <h2>Needs restocking</h2>
             {d.low_items.length === 0 ? <Empty>Everything is above its reorder level.</Empty> : (
               <ul className="rows">
                 {d.low_items.map((i) => (
                   <li key={i.id}>
-                    <strong>{i.name}</strong>
-                    <span className="muted">{qty(i.quantity)} / {qty(i.reorder_level)} {i.unit}</span>
+                    <Link className="dashboard-stock-change" to={`/inventory?q=${encodeURIComponent(i.name)}`}>
+                      <strong>{i.name}</strong>
+                      <span className="muted">{qty(i.quantity)} / {qty(i.reorder_level)} {i.unit}</span>
+                    </Link>
                   </li>
                 ))}
               </ul>
             )}
             <Link className="link" to="/inventory?low=1">See all low stock</Link>
           </section>
-          <section className="panel">
+          <section className="panel dashboard-inventory-panel">
             <h2>Recent stock changes</h2>
             <ul className="rows">
               {d.recent_movements.map((m) => (
                 <li key={m.id}>
-                  <span><span className={`badge move-${m.movement_type}`}>{m.movement_type === 'in' ? 'In' : 'Out'}</span> {m.item_name}</span>
-                  <span className="muted">{qty(m.quantity)} {m.unit} · {dateTime(m.created_at)}</span>
+                  <Link className="dashboard-stock-change" to={`/inventory?q=${encodeURIComponent(m.item_name)}`}>
+                    <span><span className={`badge move-${m.movement_type}`}>{m.movement_type === 'in' ? 'In' : 'Out'}</span> {m.item_name}</span>
+                    <span className="muted">{qty(m.quantity)} {m.unit} · {dateTime(m.created_at)}</span>
+                  </Link>
                 </li>
               ))}
             </ul>
+            <Link className="link" to="/inventory">See all stocks</Link>
           </section>
         </div>
       </>

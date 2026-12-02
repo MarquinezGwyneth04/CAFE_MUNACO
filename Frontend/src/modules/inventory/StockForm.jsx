@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../../services/api.js'
 import { useFetch } from '../../hooks.js'
@@ -15,9 +15,15 @@ const OUT_REASONS = [
 ]
 
 // [WBS 3.2.1] Record stock-in and stock-out transactions.
-export default function StockForm({ type, embedded = false }) {
+export default function StockForm({ type, embedded = false, onStockChanged }) {
   const [params] = useSearchParams()
   const { data: items, error: loadError, reload } = useFetch('/inventory')
+  const [itemSearch, setItemSearch] = useState('')
+  const [itemPickerOpen, setItemPickerOpen] = useState(false)
+  const [activeItemIndex, setActiveItemIndex] = useState(-1)
+  const itemPickerRef = useRef(null)
+  const itemSearchRef = useRef(null)
+  const itemOptionsId = useId()
   const [form, setForm] = useState({
     item: params.get('item') || '',
     quantity: '',
@@ -34,6 +40,45 @@ export default function StockForm({ type, embedded = false }) {
   }
 
   const selected = items?.find((item) => String(item.id) === String(form.item))
+  const searchTerm = itemSearch.trim().toLowerCase()
+  const filteredItems = (items || []).filter((item) => item.name.toLowerCase().includes(searchTerm))
+  const activeItem = filteredItems[activeItemIndex]
+
+  useEffect(() => {
+    if (!itemPickerOpen) return undefined
+
+    function closeOnOutsideClick(event) {
+      if (!itemPickerRef.current?.contains(event.target)) setItemPickerOpen(false)
+    }
+
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    return () => document.removeEventListener('pointerdown', closeOnOutsideClick)
+  }, [itemPickerOpen])
+
+  function chooseItem(item) {
+    setForm((previous) => ({ ...previous, item: String(item.id) }))
+    setItemSearch('')
+    setActiveItemIndex(-1)
+    setItemPickerOpen(false)
+  }
+
+  function handleItemKeyDown(event) {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      setItemPickerOpen(true)
+      setActiveItemIndex((index) => Math.min(index + 1, filteredItems.length - 1))
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      setItemPickerOpen(true)
+      setActiveItemIndex((index) => index < 0 ? filteredItems.length - 1 : Math.max(index - 1, 0))
+    } else if (event.key === 'Enter' && itemPickerOpen && filteredItems.length > 0) {
+      event.preventDefault()
+      chooseItem(activeItem || filteredItems[0])
+    } else if (event.key === 'Escape' && itemPickerOpen) {
+      event.preventDefault()
+      setItemPickerOpen(false)
+    }
+  }
 
   async function submit(event) {
     event.preventDefault()
@@ -65,6 +110,7 @@ export default function StockForm({ type, embedded = false }) {
       )
       setForm((previous) => ({ ...previous, quantity: '', supplier: '', note: '' }))
       reload()
+      onStockChanged?.()
     } catch (err) {
       setError(err.message)
     } finally {
@@ -91,14 +137,78 @@ export default function StockForm({ type, embedded = false }) {
 
         <label>
           Item
-          <select value={form.item} onChange={set('item')} required>
-            <option value="">Choose an item</option>
-            {items?.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name} ({qty(item.quantity)} {item.unit} on hand)
-              </option>
-            ))}
-          </select>
+          <div
+            className="stock-item-picker"
+            ref={itemPickerRef}
+            onBlur={(event) => {
+              if (!itemPickerRef.current?.contains(event.relatedTarget)) setItemPickerOpen(false)
+            }}
+          >
+            <div className="stock-item-picker-control">
+              <input
+                ref={itemSearchRef}
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={itemPickerOpen}
+                aria-controls={itemOptionsId}
+                aria-activedescendant={activeItem ? `${itemOptionsId}-${activeItem.id}` : undefined}
+                value={itemPickerOpen
+                  ? itemSearch
+                  : itemSearch || (selected ? `${selected.name} (${qty(selected.quantity)} ${selected.unit} on hand)` : '')}
+                onFocus={() => setItemPickerOpen(true)}
+                onChange={(event) => {
+                  setItemSearch(event.target.value)
+                  setForm((previous) => ({ ...previous, item: '' }))
+                  setActiveItemIndex(-1)
+                  setItemPickerOpen(true)
+                }}
+                onKeyDown={handleItemKeyDown}
+                placeholder={itemPickerOpen ? 'Search items...' : 'Choose or search for an item'}
+                autoComplete="off"
+                required={!selected}
+                disabled={!items}
+              />
+              <button
+                type="button"
+                className="stock-item-picker-toggle"
+                aria-label={itemPickerOpen ? 'Close item options' : 'Show item options'}
+                aria-expanded={itemPickerOpen}
+                aria-controls={itemOptionsId}
+                disabled={!items}
+                onClick={() => {
+                  if (itemPickerOpen) {
+                    setItemPickerOpen(false)
+                  } else {
+                    setItemSearch('')
+                    setActiveItemIndex(-1)
+                    setItemPickerOpen(true)
+                    itemSearchRef.current?.focus()
+                  }
+                }}
+              >
+                <span className="stock-item-picker-chevron" aria-hidden="true" />
+              </button>
+            </div>
+            {itemPickerOpen && (
+              <div className="stock-item-picker-options" id={itemOptionsId} role="listbox" aria-label="Inventory items">
+                {filteredItems.length ? filteredItems.map((item, index) => (
+                  <div
+                    key={item.id}
+                    id={`${itemOptionsId}-${item.id}`}
+                    className={`stock-item-picker-option${index === activeItemIndex ? ' active' : ''}${String(item.id) === String(form.item) ? ' selected' : ''}`}
+                    role="option"
+                    aria-selected={String(item.id) === String(form.item)}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onMouseEnter={() => setActiveItemIndex(index)}
+                    onClick={() => chooseItem(item)}
+                  >
+                    <span>{item.name}</span>
+                    <span className="stock-item-picker-on-hand">{qty(item.quantity)} {item.unit} on hand</span>
+                  </div>
+                )) : <div className="stock-item-picker-empty">No matching items.</div>}
+              </div>
+            )}
+          </div>
         </label>
 
         <label>
