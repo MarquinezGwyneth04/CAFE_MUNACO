@@ -302,7 +302,7 @@ tr.inactive td { color: var(--muted); }
 .best-selling-label strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .best-selling-label span { flex: none; color: var(--muted); font-size: .78rem; }
 .best-selling-list .hbar { height: 10px; }
-.best-selling-list .hbar div { background: linear-gradient(90deg, #9d5538, #c89755); }
+.best-selling-list .hbar div { background: #9d5538; }
 
 
 .rows li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid #eee4d9; flex-wrap: wrap; }
@@ -653,7 +653,7 @@ tr.inactive td { color: var(--muted); }
 .best-selling-label strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .best-selling-label span { flex: none; color: var(--muted); font-size: .78rem; }
 .best-selling-list .hbar { height: 10px; }
-.best-selling-list .hbar div { background: linear-gradient(90deg, #9d5538, #c89755); }
+.best-selling-list .hbar div { background: #9d5538; }
 
 /* ---------- modal ---------- */
 .modal-backdrop { position: fixed; inset: 0; background: rgba(57, 37, 29, 0.48); display: grid; place-items: center; padding: 16px; z-index: 50; }
@@ -853,7 +853,7 @@ button { transition: color .18s ease, background .18s ease, border-color .18s ea
 .best-selling-label strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .best-selling-label span { flex: none; color: var(--muted); font-size: .78rem; }
 .best-selling-list .hbar { height: 10px; }
-.best-selling-list .hbar div { background: linear-gradient(90deg, #9d5538, #c89755); }
+.best-selling-list .hbar div { background: #9d5538; }
 
 /* ---------- modal ---------- */
 .modal-backdrop { position: fixed; inset: 0; background: rgba(57, 37, 29, 0.48); display: grid; place-items: center; padding: 16px; z-index: 50; }
@@ -2241,9 +2241,11 @@ tbody tr:hover { background: #fcf8f0; }
   .reports-page .report-chart-value,
   .reports-page .report-chart-label { color: #444; font-size: 5.5pt; }
   .reports-page .report-sales-chart-plain .report-chart-bar { background: #555; }
-  .reports-page .category-chart-layout { grid-template-columns: 21mm minmax(0, 1fr); justify-items: stretch; gap: 2mm; padding-top: 1mm; }
-  .reports-page .category-donut { width: 20mm; }
+  .reports-page .category-chart-layout { grid-template-columns: 29mm minmax(0, 1fr); justify-items: stretch; gap: 2mm; padding-top: 1mm; }
+  .reports-page .category-donut { width: 27mm; }
   .reports-page .category-donut-hole { background: #fff; }
+  .reports-page .category-donut-hole strong { font-size: 5.5pt; line-height: 1; white-space: nowrap; }
+  .reports-page .category-donut-hole span { font-size: 4.5pt; line-height: 1.1; }
   .reports-page .category-legend { width: 100%; gap: 1mm; }
   .reports-page .category-legend li { gap: 1mm; color: #222; font-size: 6pt; }
   .reports-page .category-legend-name { gap: 1mm; }
@@ -2264,6 +2266,10 @@ tbody tr:hover { background: #fcf8f0; }
   body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
+.report-line-area { fill: url(#report-sales-area); stroke: none; pointer-events: none; }
+.report-line-hover-column { fill: transparent; cursor: crosshair; }
+.report-line-hover-column:focus { outline: none; fill: rgb(182 106 71 / 7%); }
+.report-line-dot { pointer-events: none; }
 .report-print-heading { display: none; }
 .reports-page .category-donut.is-empty { background: conic-gradient(#e9dfd2 0deg 360deg); }
 .reports-page .best-selling-empty-chart { position: relative; display: grid; min-height: 190px; place-items: center; margin-top: 18px; padding: 18px 16px 30px 36px; }
@@ -2307,6 +2313,8 @@ tbody tr:hover { background: #fcf8f0; }
 .reports-page .report-sales-chart-plain .report-chart-column:hover .report-chart-bar { width: min(34px, 68%); filter: none; }
 .reports-page .report-sales-chart-plain .report-chart-column.is-peak .report-chart-value,
 .reports-page .report-sales-chart-plain .report-chart-column:hover .report-chart-value { color: var(--muted); font-weight: 400; }
+.report-best-selling-panel > .report-chart-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.report-sales-panel .report-chart-total { display: flex; align-items: baseline; gap: 16px; white-space: nowrap; }
 
 .content:has(.order-detail-page) { background: #eee5d9; }
 .order-detail-page {

@@ -21,7 +21,6 @@ export default function OrderList() {
     <>
       <PageHeader
         title={user.role === 'owner' ? 'Orders' : 'Order List'}
-        subtitle={user.role === 'owner' ? 'Every order from every cashier. View only.' : undefined}
       >
         {user.role === 'cashier' && <Link className="btn btn-primary" to="/orders/new">New order</Link>}
       </PageHeader>
