@@ -40,3 +40,48 @@ export async function replaceOrderItems(conn, orderId, items) {
     items.map((i) => [orderId, i.menu_item_id, i.item_name, i.quantity, i.unit_price, i.notes]),
   ]);
 }
+
+export async function syncOrderItems(conn, orderId, existingItems, items) {
+  const existingById = new Map(existingItems.map((item) => [Number(item.id), item]));
+  const existingByMenuItem = new Map();
+  for (const item of existingItems) {
+    if (item.menu_item_id === null) continue;
+    const menuItemId = Number(item.menu_item_id);
+    if (!existingByMenuItem.has(menuItemId)) existingByMenuItem.set(menuItemId, []);
+    existingByMenuItem.get(menuItemId).push(item);
+  }
+
+  const retainedIds = new Set();
+  for (const item of items) {
+    let existing = item.id ? existingById.get(Number(item.id)) : null;
+    if (existing && retainedIds.has(Number(existing.id))) existing = null;
+    if (!existing && item.menu_item_id !== null) {
+      existing = existingByMenuItem.get(Number(item.menu_item_id))
+        ?.find((candidate) => !retainedIds.has(Number(candidate.id)));
+    }
+
+    if (existing) {
+      retainedIds.add(Number(existing.id));
+      await conn.query(
+        `UPDATE order_items
+         SET menu_item_id = ?, item_name = ?, quantity = ?, unit_price = ?, notes = ?
+         WHERE id = ? AND order_id = ?`,
+        [item.menu_item_id, item.item_name, item.quantity, item.unit_price, item.notes, existing.id, orderId]
+      );
+    } else {
+      await conn.query(
+        `INSERT INTO order_items (order_id, menu_item_id, item_name, quantity, unit_price, notes)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [orderId, item.menu_item_id, item.item_name, item.quantity, item.unit_price, item.notes]
+      );
+    }
+  }
+
+  const removedIds = existingItems
+    .filter((item) => !retainedIds.has(Number(item.id)))
+    .map((item) => item.id);
+  if (removedIds.length) {
+    await conn.query('DELETE FROM order_item_ingredients WHERE order_item_id IN (?)', [removedIds]);
+    await conn.query('DELETE FROM order_items WHERE id IN (?) AND order_id = ?', [removedIds, orderId]);
+  }
+}

@@ -21,9 +21,9 @@ export function verifyOwnerPin(pin, owners) {
   ) || null
 }
 
-export function assertKitchenCancellationApproval(user, orderId, approval, owner) {
+export function assertOwnerCancellationApproval(user, orderId, approval, owner) {
   const authorized =
-    user?.role === 'kitchen'
+    ['cashier', 'kitchen'].includes(user?.role)
     && approval
     && Number(approval.order_id) === Number(orderId)
     && Number(approval.requested_by) === Number(user.id)

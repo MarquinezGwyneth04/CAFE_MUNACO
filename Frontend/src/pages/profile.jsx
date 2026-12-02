@@ -90,7 +90,7 @@ export default function Profile() {
             <h2>Owner authorization PIN</h2>
             <ErrorBox message={ownerPinMsg.err} />
             {ownerPinMsg.ok && <div className="alert alert-ok">{ownerPinMsg.ok}</div>}
-            <p className="muted">Set a separate PIN for approving Kitchen order cancellations.</p>
+            <p className="muted">Set a separate PIN for approving Kitchen order cancellations and pre-preparation edits.</p>
             <label>Current password
               <input
                 type="password"

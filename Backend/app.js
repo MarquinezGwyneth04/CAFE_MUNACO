@@ -65,6 +65,15 @@ try {
       KEY idx_order_cancellation_pin_attempts (requested_by, attempted_at)
     ) ENGINE=InnoDB
   `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS order_edit_pin_attempts (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      requested_by INT(11) NOT NULL,
+      attempted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_order_edit_pin_attempts (requested_by, attempted_at)
+    ) ENGINE=InnoDB
+  `);
 } catch (err) {
   console.error('\nCould not initialize the database: ' + err.message);
   console.error('Check that MySQL is running in the XAMPP Control Panel, the database "cafe_munaco" was imported,');

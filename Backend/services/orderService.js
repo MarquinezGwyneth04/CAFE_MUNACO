@@ -60,7 +60,12 @@ export function normalizeScheduledAt(value) {
 
 // Reads the form, checks it, and rebuilds item lines using the real menu prices.
 // [WBS 1.1.1] Validate order fields, menu prices, availability, and scheduled times.
-export async function validateOrder(body, preservedUnavailable = new Map(), db = pool) {
+export async function validateOrder(
+  body,
+  preservedUnavailable = new Map(),
+  db = pool,
+  { checkStock = true, preserveUnchangedWithoutRecipe = false } = {},
+) {
   const customer_name = String(body.customer_name || '').trim();
   if (!customer_name) throw httpError(400, 'Enter the customer name.');
 
@@ -106,6 +111,15 @@ export async function validateOrder(body, preservedUnavailable = new Map(), db =
       return { ...preserved, menu_item_id: m.id };
     }
     if (!m.has_recipe) {
+      const preserved = preservedUnavailable.get(m.id);
+      if (
+        preserveUnchangedWithoutRecipe
+        && preserved
+        && preserved.quantity === quantity
+        && (preserved.notes || null) === notes
+      ) {
+        return { ...preserved, menu_item_id: m.id };
+      }
       throw httpError(409, `${m.name} has no inventory recipe yet. Ask an owner to finish its recipe before ordering.`);
     }
     return {
@@ -116,7 +130,7 @@ export async function validateOrder(body, preservedUnavailable = new Map(), db =
       notes,
     };
   });
-  await assertMenuOrderStock(items, db);
+  if (checkStock) await assertMenuOrderStock(items, db);
 
   return {
     header: {

@@ -171,87 +171,95 @@ export function buildIngredientRequirements(orderItems, recipeRows) {
   return [...requiredByIngredient.values()].sort((first, second) => first.ingredient_id - second.ingredient_id);
 }
 
-export async function snapshotOrderRecipe(conn, orderId) {
-  const [orderItems] = await conn.query(
-    'SELECT id, menu_item_id, item_name, quantity FROM order_items WHERE order_id = ? ORDER BY id FOR UPDATE',
+export async function snapshotOrderRecipe(conn, orderId, { checkStock = true } = {}) {
+  const [allOrderItems] = await conn.query(
+    `SELECT oi.id, oi.menu_item_id, oi.item_name, oi.quantity,
+            EXISTS(SELECT 1 FROM order_item_ingredients snapshot WHERE snapshot.order_item_id = oi.id) AS has_snapshot
+     FROM order_items oi WHERE oi.order_id = ? ORDER BY oi.id FOR UPDATE`,
     [orderId],
   );
-  if (!orderItems.length) throw httpError(409, 'This order has no items to send to the kitchen.');
+  if (!allOrderItems.length) throw httpError(409, 'This order has no items to send to the kitchen.');
+  const orderItems = allOrderItems.filter((item) => !item.has_snapshot);
 
   if (orderItems.some((item) => item.menu_item_id == null)) {
     throw httpError(409, 'One or more order items no longer have a menu recipe. Update the order before sending it.');
   }
-  const menuItemIds = [...new Set(orderItems.map((item) => Number(item.menu_item_id)))];
-
-  const [menuItems] = await conn.query(
-    'SELECT id FROM menu_items WHERE id IN (?) ORDER BY id FOR UPDATE',
-    [menuItemIds],
-  );
-  if (menuItems.length !== menuItemIds.length) {
-    throw httpError(409, 'One or more menu items no longer exist. Update the order before sending it.');
-  }
-
-  const [recipeRows] = await conn.query(
-    `SELECT mii.menu_item_id, mii.ingredient_id, i.name AS ingredient_name,
-            mii.quantity_required, mii.unit_of_measurement, i.unit AS inventory_unit
-     FROM menu_item_ingredients mii
-     JOIN inventory_items i ON i.id = mii.ingredient_id
-     WHERE mii.menu_item_id IN (?)
-     ORDER BY mii.menu_item_id, mii.ingredient_id
-     FOR UPDATE`,
-    [menuItemIds],
-  );
-
-  const recipeByMenuItem = new Map();
-  for (const row of recipeRows) {
-    if (!recipeByMenuItem.has(row.menu_item_id)) recipeByMenuItem.set(row.menu_item_id, []);
-    recipeByMenuItem.get(row.menu_item_id).push(row);
-  }
-
-  const snapshotRows = [];
-  const validationRows = [];
-  for (const orderItem of orderItems) {
-    const recipe = recipeByMenuItem.get(orderItem.menu_item_id) || [];
-    if (!recipe.length) {
-      throw httpError(409, `${orderItem.item_name} has no saved ingredients. Add a recipe before sending this order.`);
+  if (orderItems.length) {
+    const menuItemIds = [...new Set(orderItems.map((item) => Number(item.menu_item_id)))];
+    const [menuItems] = await conn.query(
+      'SELECT id FROM menu_items WHERE id IN (?) ORDER BY id FOR UPDATE',
+      [menuItemIds],
+    );
+    if (menuItems.length !== menuItemIds.length) {
+      throw httpError(409, 'One or more menu items no longer exist. Update the order before sending it.');
     }
-    for (const row of recipe) {
-      snapshotRows.push([
-        orderItem.id,
-        row.ingredient_id,
-        row.ingredient_name,
-        row.quantity_required,
-        row.unit_of_measurement,
-        row.inventory_unit,
-      ]);
-      validationRows.push({
-        ...row,
-        order_item_id: orderItem.id,
-        order_quantity: orderItem.quantity,
-      });
+
+    const [recipeRows] = await conn.query(
+      `SELECT mii.menu_item_id, mii.ingredient_id, i.name AS ingredient_name,
+              mii.quantity_required, mii.unit_of_measurement, i.unit AS inventory_unit
+       FROM menu_item_ingredients mii
+       JOIN inventory_items i ON i.id = mii.ingredient_id
+       WHERE mii.menu_item_id IN (?)
+       ORDER BY mii.menu_item_id, mii.ingredient_id
+       FOR UPDATE`,
+      [menuItemIds],
+    );
+
+    const recipeByMenuItem = new Map();
+    for (const row of recipeRows) {
+      if (!recipeByMenuItem.has(row.menu_item_id)) recipeByMenuItem.set(row.menu_item_id, []);
+      recipeByMenuItem.get(row.menu_item_id).push(row);
     }
+
+    const snapshotRows = [];
+    const validationRows = [];
+    for (const orderItem of orderItems) {
+      const recipe = recipeByMenuItem.get(orderItem.menu_item_id) || [];
+      if (!recipe.length) {
+        throw httpError(409, `${orderItem.item_name} has no saved ingredients. Add a recipe before sending this order.`);
+      }
+      for (const row of recipe) {
+        snapshotRows.push([
+          orderItem.id,
+          row.ingredient_id,
+          row.ingredient_name,
+          row.quantity_required,
+          row.unit_of_measurement,
+          row.inventory_unit,
+        ]);
+        validationRows.push({
+          ...row,
+          order_item_id: orderItem.id,
+          order_quantity: orderItem.quantity,
+        });
+      }
+    }
+
+    buildIngredientRequirements(
+      orderItems.map((item) => ({ ...item, id: Number(item.id) })),
+      validationRows,
+    );
+    await conn.query(
+      `INSERT INTO order_item_ingredients
+         (order_item_id, ingredient_id, ingredient_name, quantity_required, unit_of_measurement, inventory_unit)
+       VALUES ?`,
+      [snapshotRows],
+    );
   }
 
-  const requirements = buildIngredientRequirements(
-    orderItems.map((item) => ({ ...item, id: Number(item.id) })),
-    validationRows,
-  );
-  const stockById = await lockInventory(conn, orderId, requirements);
-  for (const requirement of requirements) {
-    const stock = stockById.get(requirement.ingredient_id);
-    if (Number(stock.quantity) < requirement.quantity_required) {
-      throw httpError(
-        409,
-        `Not enough ${stock.name} to send this order. Required: ${requirement.quantity_required} ${stock.unit}; available: ${stock.quantity} ${stock.unit}.`,
-      );
+  if (checkStock) {
+    const requirements = await getOrderIngredientRequirements(conn, orderId);
+    const stockById = await lockInventory(conn, orderId, requirements);
+    for (const requirement of requirements) {
+      const stock = stockById.get(requirement.ingredient_id);
+      if (!stock || Number(stock.quantity) < requirement.quantity_required) {
+        throw httpError(
+          409,
+          `Not enough ${stock?.name || requirement.ingredient_name} to send this order. Required: ${requirement.quantity_required} ${stock?.unit || requirement.inventory_unit}; available: ${stock?.quantity ?? 0} ${stock?.unit || requirement.inventory_unit}.`,
+        );
+      }
     }
   }
-  await conn.query(
-    `INSERT INTO order_item_ingredients
-       (order_item_id, ingredient_id, ingredient_name, quantity_required, unit_of_measurement, inventory_unit)
-     VALUES ?`,
-    [snapshotRows],
-  );
 }
 
 async function getOrderIngredientRequirements(conn, orderId) {
