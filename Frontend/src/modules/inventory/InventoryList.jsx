@@ -14,7 +14,7 @@ import ItemForm from './ItemForm.jsx'
 // [WBS 4.3.2] Owner inventory overview reuses this list in read-only mode.
 export default function InventoryList({ readOnly, embedded = false }) {
   const [params] = useSearchParams()
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(() => params.get('q') || '')
   const [category, setCategory] = useState('')
   const [fresh, setFresh] = useState(false)
   const [low, setLow] = useState(() => params.get('low') === '1')
@@ -162,7 +162,7 @@ export default function InventoryList({ readOnly, embedded = false }) {
       </div>
 
       <ErrorBox message={error || actionError} />
-      {loading && !data ? <Loading /> : data?.length === 0 ? <Empty>No items match these filters.</Empty> : renderTable(data ?? [])}
+      {loading && !data ? <Loading /> : error && !data ? null : data?.length === 0 ? <Empty>No items match these filters.</Empty> : renderTable(data ?? [])}
       {showAddItem && (
         <ItemForm
           modal

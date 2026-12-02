@@ -58,28 +58,6 @@ export async function getMenuInventoryAvailability(menuItems, db) {
   return availability;
 }
 
-export async function makeStockedMenuItemsAvailable(ingredientIds, db) {
-  const ids = [...new Set(ingredientIds.map(Number))];
-  if (!ids.length) return;
-
-  const [menuItems] = await db.query(
-    `SELECT DISTINCT m.id, 1 AS has_recipe
-     FROM menu_items m
-     JOIN menu_item_ingredients mii ON mii.menu_item_id = m.id
-     WHERE mii.ingredient_id IN (?)
-     ORDER BY m.id`,
-    [ids],
-  );
-  const availability = await getMenuInventoryAvailability(menuItems, db);
-  const availableIds = menuItems
-    .filter((item) => availability.get(Number(item.id))?.inventory_available)
-    .map((item) => item.id);
-
-  if (availableIds.length) {
-    await db.query('UPDATE menu_items SET is_available = 1 WHERE id IN (?)', [availableIds]);
-  }
-}
-
 export async function assertMenuOrderStock(orderItems, db) {
   const items = orderItems.filter((item) => item.menu_item_id !== null && item.menu_item_id !== undefined);
   if (!items.length) return;
@@ -357,7 +335,6 @@ export async function restockOrderIngredients(conn, order, userId) {
     );
   }
 
-  await makeStockedMenuItemsAvailable(requirements.map((item) => item.ingredient_id), conn);
   await conn.query('UPDATE orders SET ingredients_deducted_at = NULL WHERE id = ?', [order.id]);
   return true;
 }
