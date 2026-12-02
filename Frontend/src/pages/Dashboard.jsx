@@ -12,6 +12,50 @@ const greeting = () => {
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
 }
 
+function TodayOrderTypeChart({ stats }) {
+  const types = [
+    { type: 'dine_in', orders: Number(stats.today_dine_in_orders) || 0 },
+    { type: 'takeout', orders: Number(stats.today_takeout_orders) || 0 },
+    { type: 'reservation', orders: Number(stats.today_reservations) || 0 },
+  ]
+  const maxOrders = Math.max(1, ...types.map((item) => item.orders))
+
+  return (
+    <section className="stat order-type-chart" aria-label="Today's orders by type">
+      <div className="order-type-chart-heading">
+        <strong>Today's order types</strong>
+        <span className="stat-label">(today)</span>
+      </div>
+      <ul className="order-type-chart-list">
+        {types.map((item) => (
+          <li key={item.type}>
+            <span>{ORDER_TYPES[item.type]}</span>
+            <span className="order-type-chart-track" aria-hidden="true">
+              <span style={{ width: `${(item.orders / maxOrders) * 100}%` }} />
+            </span>
+            <strong>{qty(item.orders)}</strong>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function OwnerStockStatus({ stats }) {
+  return (
+    <section className="stat owner-stock-status" aria-label="Inventory stock status">
+      <div className="owner-stock-status-item is-low">
+        <strong className="stat-value">{qty(stats.low_stock ?? 0)}</strong>
+        <span className="stat-label">Low stock</span>
+      </div>
+      <div className="owner-stock-status-item is-out">
+        <strong className="stat-value">{qty(stats.out_of_stock ?? 0)}</strong>
+        <span className="stat-label">Out of stock</span>
+      </div>
+    </section>
+  )
+}
+
 // Shared role-specific dashboard entry point.
 // [WBS 1.3.1] Display cashier dashboard summary.
 // [WBS 2.3.1] Display kitchen dashboard summary.
@@ -84,6 +128,7 @@ export default function Dashboard() {
 function Body({ role, d }) {
   const navigate = useNavigate()
   const s = d.stats
+  const outItems = Array.isArray(d.out_items) ? d.out_items : null
   const orderRowProps = (id, orderNo) => ({
     className: 'order-row',
     role: 'link',
@@ -192,11 +237,9 @@ function Body({ role, d }) {
           <span className="report-total-revenue-caption">Revenue from orders served today</span>
         </section>
         <div className="stats reports-summary-stats owner-overview-summary-stats">
-          <StatCard label="Today's reservations" value={s.today_reservations ?? 0} />
-          <StatCard label="Takeout today" value={s.today_takeout_orders ?? 0} />
-          <StatCard label="Dine-in today" value={s.today_dine_in_orders ?? 0} />
+          <TodayOrderTypeChart stats={s} />
           <StatCard label="Orders in progress" value={s.active_orders ?? 0} />
-          <StatCard label="Items low or out" value={s.low_stock ?? 0} tone={s.low_stock ? 'warn' : ''} />
+          <OwnerStockStatus stats={s} />
           <StatCard label="Total served" value={s.total_served ?? 0} />
         </div>
       </div>
@@ -221,6 +264,16 @@ function Body({ role, d }) {
               <ul className="rows">
                 {d.low_items.map((i) => (
                   <li key={i.id}><strong>{i.name}</strong><span className="muted">{qty(i.quantity)} / {qty(i.reorder_level)} {i.unit}</span></li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <section className="panel">
+            <h2>Out of stock</h2>
+            {outItems === null ? <Empty>Out-of-stock data is unavailable. Restart the backend to load this list.</Empty> : outItems.length === 0 ? <Empty>No items are out of stock.</Empty> : (
+              <ul className="rows">
+                {outItems.map((i) => (
+                  <li key={i.id}><strong>{i.name}</strong><span className="muted">{qty(i.quantity)} {i.unit}</span></li>
                 ))}
               </ul>
             )}

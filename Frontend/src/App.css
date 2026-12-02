@@ -2313,6 +2313,128 @@ tbody tr:hover { background: #fcf8f0; }
 .reports-page .report-sales-chart-plain .report-chart-column:hover .report-chart-value { color: var(--muted); font-weight: 400; }
 .report-best-selling-panel > .report-chart-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .report-sales-panel .report-chart-total { display: flex; align-items: baseline; gap: 16px; white-space: nowrap; }
+.owner-shell .owner-overview-tabs,
+.owner-shell .inventory-module-tabs { gap: 8px; align-items: center; padding-bottom: 10px; }
+.owner-shell .owner-overview-tabs button,
+.owner-shell .inventory-module-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 7px 14px;
+  border: 1px solid transparent;
+  border-bottom: 1px solid transparent;
+  border-radius: 999px;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.owner-shell .owner-overview-tabs button:hover,
+.owner-shell .inventory-module-tabs button:hover { border-color: var(--line); background: #f8f2e9; }
+.owner-shell .owner-overview-tabs button.active,
+.owner-shell .inventory-module-tabs button.active {
+  border-color: #e4d4b8;
+  border-bottom-color: #e4d4b8;
+  background: #fffaf0;
+  color: var(--harbor);
+  box-shadow: var(--shadow-sm);
+}
+.owner-shell .owner-overview-tabs button:focus-visible,
+.owner-shell .inventory-module-tabs button:focus-visible { outline-offset: 3px; }
+
+.orders-page-header { margin-bottom: 20px; }
+.orders-page-header h1 { margin: 0; color: var(--ink); font-size: clamp(2rem, 3vw, 2.6rem); letter-spacing: -.035em; }
+.orders-list-panel {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow-sm);
+}
+.orders-page-filters {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) repeat(2, minmax(175px, 220px));
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 11px;
+  border-bottom: 1px solid var(--line);
+  background: #fbf8f2;
+}
+.orders-list-panel > .alert { margin: 12px; }
+.orders-list-panel > .empty,
+.orders-list-panel > .pad { margin: 0; }
+.orders-list-panel .orders-table-wrap {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.orders-search-field { position: relative; display: block; min-width: 0; margin: 0; }
+.orders-search-field > svg { position: absolute; top: 50%; left: 14px; color: #8a796b; pointer-events: none; transform: translateY(-50%); }
+.orders-search-field input.search {
+  display: block;
+  width: 100%;
+  max-width: none;
+  min-height: 46px;
+  margin: 0;
+  padding: 10px 14px 10px 42px;
+  border-color: #e2d7c8;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: none;
+}
+.orders-select-wrap { position: relative; min-width: 0; }
+.orders-select-wrap::after {
+  position: absolute;
+  top: 50%;
+  right: 17px;
+  width: 8px;
+  height: 8px;
+  border-right: 1.5px solid #75665a;
+  border-bottom: 1.5px solid #75665a;
+  content: "";
+  pointer-events: none;
+  transform: translateY(-70%) rotate(45deg);
+}
+.orders-select-wrap > select {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  appearance: none;
+  padding-right: 40px;
+  border-color: #e2d7c8;
+  border-radius: 10px;
+  background-color: #fff;
+  box-shadow: none;
+  cursor: pointer;
+}
+.orders-search-field:focus-within > svg { color: var(--harbor); }
+.orders-search-field input.search:focus,
+.orders-select-wrap > select:focus { border-color: #ad8652; box-shadow: 0 0 0 3px rgb(215 184 117 / 18%); }
+.inventory-owner-panel .stock-history-table {
+  width: 100%;
+  min-width: 1100px;
+  table-layout: fixed;
+}
+.inventory-owner-panel .stock-history-table th,
+.inventory-owner-panel .stock-history-table td { vertical-align: middle; }
+.inventory-owner-panel .stock-history-table th { text-align: center; }
+.inventory-owner-panel .stock-history-table th:nth-child(1),
+.inventory-owner-panel .stock-history-table td:nth-child(1),
+.inventory-owner-panel .stock-history-table th:nth-child(2),
+.inventory-owner-panel .stock-history-table td:nth-child(2),
+.inventory-owner-panel .stock-history-table th:nth-child(6),
+.inventory-owner-panel .stock-history-table td:nth-child(6) { text-align: left; }
+.inventory-owner-panel .stock-history-table th:nth-child(1) { width: 16%; }
+.inventory-owner-panel .stock-history-table th:nth-child(2) { width: 15%; }
+.inventory-owner-panel .stock-history-table th:nth-child(3) { width: 12%; }
+.inventory-owner-panel .stock-history-table th:nth-child(4) { width: 12%; }
+.inventory-owner-panel .stock-history-table th:nth-child(5) { width: 14%; }
+.inventory-owner-panel .stock-history-table th:nth-child(6) { width: 17%; }
+.inventory-owner-panel .stock-history-table th:nth-child(7) { width: 14%; }
+.inventory-owner-panel .stock-history-table td:nth-child(3) { text-align: center; }
+.inventory-owner-panel .stock-history-table td:nth-child(4),
+.inventory-owner-panel .stock-history-table td:nth-child(5),
+.inventory-owner-panel .stock-history-table td:nth-child(7) { text-align: center; }
 
 .content:has(.order-detail-page) { background: #eee5d9; }
 .order-detail-page {
@@ -2490,11 +2612,16 @@ tbody tr:hover { background: #fcf8f0; }
   .cashier-shell .order-detail-sticky { left: 238px; }
 }
 @media (max-width: 900px) {
+  .orders-page-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .orders-search-field { grid-column: 1 / -1; }
   .order-detail-grid { grid-template-columns: minmax(0, 1fr); }
   .order-detail-header { align-items: center; }
   .order-detail-header h1 { font-size: 1.5rem; }
 }
 @media (max-width: 600px) {
+  .orders-page-header { margin-bottom: 16px; }
+  .orders-page-filters { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 9px; }
+  .orders-search-field { grid-column: auto; }
   .order-detail-page { padding-bottom: 88px; }
   .order-detail-header { align-items: center; }
   .order-detail-header .page-actions { width: auto; }
@@ -2738,3 +2865,43 @@ tbody tr:hover { background: #fcf8f0; }
 .stat-bad .stat-value {
   color: var(--danger-text);
 }
+
+.order-type-chart { display: flex; min-width: 0; flex-direction: column; justify-content: center; gap: 7px; }
+.order-type-chart-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.order-type-chart-heading > strong { font-size: .88rem; }
+.order-type-chart-heading .stat-label { margin: 0; font-size: .72rem; white-space: nowrap; }
+.order-type-chart-list { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.order-type-chart-list li { display: grid; grid-template-columns: minmax(62px, .75fr) minmax(25px, 1fr) 22px; align-items: center; gap: 7px; color: var(--ink); font-size: .72rem; line-height: 1.15; }
+.order-type-chart-list li > strong { text-align: right; font-variant-numeric: tabular-nums; }
+.order-type-chart-track { height: 5px; overflow: hidden; border-radius: 999px; background: #eee7dc; }
+.order-type-chart-track > span { display: block; height: 100%; border-radius: inherit; background: #b98550; }
+
+@media print {
+  .reports-page .order-type-chart { gap: 1mm; padding: 2mm; }
+  .reports-page .order-type-chart-heading > strong { font-size: 7pt; }
+  .reports-page .order-type-chart-heading .stat-label { font-size: 5.5pt; }
+  .reports-page .order-type-chart-list { gap: .7mm; }
+  .reports-page .order-type-chart-list li { grid-template-columns: minmax(14mm, .75fr) minmax(8mm, 1fr) 5mm; gap: 1mm; color: #222; font-size: 5.5pt; }
+  .reports-page .order-type-chart-track { height: 1mm; background: #eee; }
+  .reports-page .order-type-chart-track > span { background: #555; }
+}
+
+.owner-stock-status {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  padding: 0;
+}
+.owner-stock-status-item {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 14px 18px;
+}
+.owner-stock-status-item + .owner-stock-status-item { border-left: 1px solid var(--line); }
+.owner-stock-status-item .stat-value { font-size: clamp(1.55rem, 2.2vw, 1.9rem); }
+.owner-stock-status-item.is-low .stat-value { color: #d97706; }
+.owner-stock-status-item.is-out .stat-value { color: var(--bad); }
+.owner-stock-status-item .stat-label { margin-top: 0; }
