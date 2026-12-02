@@ -2,11 +2,11 @@ import {
   createOwnerApprovalToken,
   hashOwnerApprovalToken,
   verifyOwnerPin,
-  assertKitchenCancellationApproval,
+  assertOwnerCancellationApproval,
 } from '../services/orderCancellationAuthorization.js';
 import {
-  assertKitchenOrderEditApproval,
-  createKitchenOrderEditApproval,
+  assertOwnerApprovedOrderEdit,
+  createOwnerApprovedOrderEdit,
   hasSameOrderTotal,
 } from '../services/orderEditAuthorization.js';
 import { Router } from 'express';
@@ -22,7 +22,6 @@ import {
   KITCHEN_VISIBLE_STATUSES,
   ORDER_STATUSES,
   ORDER_TYPES,
-  normalizeScheduledAt,
   stripOrderPrices,
   validateOrder,
 } from '../services/orderService.js';
@@ -125,79 +124,9 @@ router.get(
   })
 );
 
-// Adjust reservation details without changing its items, payment, or status.
-router.patch(
-  '/:id/reservation',
-  requireRole('cashier', 'owner'),
-  wrap(async (req, res) => {
-    const fields = ['scheduled_at', 'guests', 'table_no', 'special_requests'];
-    if (!req.body || fields.some((field) => !Object.prototype.hasOwnProperty.call(req.body, field))) {
-      throw httpError(400, 'Provide all reservation details.');
-    }
-
-    const scheduledAt = normalizeScheduledAt(req.body.scheduled_at);
-    const guests = isBlank(req.body.guests) ? null : Number(req.body.guests);
-    if (guests !== null && (!Number.isInteger(guests) || guests < 1 || guests > 500)) {
-      throw httpError(400, 'Number of guests must be a whole number from 1 to 500.');
-    }
-    const tableNo = isBlank(req.body.table_no) ? null : String(req.body.table_no).trim().slice(0, 30);
-    const specialRequests = isBlank(req.body.special_requests) ? null : String(req.body.special_requests).trim();
-
-    const conn = await pool.getConnection();
-    try {
-      await conn.beginTransaction();
-      const [rows] = await conn.query(
-        `SELECT id, order_no, order_type, status, scheduled_at, guests, table_no, special_requests
-         FROM orders WHERE id = ? FOR UPDATE`,
-        [req.params.id]
-      );
-      const order = rows[0];
-      if (!order) throw httpError(404, 'Order not found.');
-      if (order.order_type !== 'reservation') {
-        throw httpError(409, 'Only reservations can be adjusted here.');
-      }
-      if (!['pending', 'sent', 'preparing', 'ready'].includes(order.status)) {
-        throw httpError(409, 'This reservation can no longer be adjusted.');
-      }
-
-      const storedSchedule = order.scheduled_at instanceof Date
-        ? `${order.scheduled_at.getFullYear()}-${String(order.scheduled_at.getMonth() + 1).padStart(2, '0')}-${String(order.scheduled_at.getDate()).padStart(2, '0')} ${String(order.scheduled_at.getHours()).padStart(2, '0')}:${String(order.scheduled_at.getMinutes()).padStart(2, '0')}`
-        : String(order.scheduled_at || '').replace('T', ' ').slice(0, 16);
-      const changes = [];
-      if (storedSchedule !== scheduledAt) changes.push('scheduled time');
-      if ((order.guests == null ? null : Number(order.guests)) !== guests) changes.push('guest count');
-      if ((order.table_no || null) !== tableNo) changes.push('table or area');
-      if ((order.special_requests || null) !== specialRequests) changes.push('special requests');
-
-      if (changes.length) {
-        await conn.query(
-          `UPDATE orders
-           SET scheduled_at = ?, guests = ?, table_no = ?, special_requests = ?
-           WHERE id = ?`,
-          [scheduledAt, guests, tableNo, specialRequests, order.id]
-        );
-        await logActivity(
-          req.user.id,
-          'Reservation adjusted',
-          `${order.order_no}: updated ${changes.join(', ')}`,
-          conn
-        );
-      }
-
-      await conn.commit();
-      res.json({ ok: true });
-    } catch (err) {
-      await conn.rollback();
-      throw err;
-    } finally {
-      conn.release();
-    }
-  })
-);
-
 router.post(
   '/:id/edit/authorize',
-  requireRole('kitchen'),
+  requireRole('cashier', 'kitchen'),
   wrap(async (req, res) => {
     const [[order]] = await pool.query(
       'SELECT id, order_no, status, payment_status FROM orders WHERE id = ?',
@@ -232,9 +161,9 @@ router.post(
     }
 
     await pool.query('DELETE FROM order_edit_pin_attempts WHERE requested_by = ?', [req.user.id]);
-    await logActivity(owner.id, 'Order edit authorized', `${order.order_no} edit approved for kitchen`);
+    await logActivity(owner.id, 'Order edit authorized', `${order.order_no} edit approved for ${req.user.role}`);
     res.json({
-      approval_token: createKitchenOrderEditApproval(order.id, req.user.id, owner.id),
+      approval_token: createOwnerApprovedOrderEdit(order.id, req.user.id, owner.id),
       expires_in: 300,
     });
   })
@@ -242,7 +171,7 @@ router.post(
 
 router.put(
   '/:id/edit',
-  requireRole('kitchen'),
+  requireRole('cashier', 'kitchen'),
   wrap(async (req, res) => {
     const conn = await pool.getConnection();
     try {
@@ -257,7 +186,7 @@ router.put(
         throw httpError(409, 'Only paid orders that are still waiting to be prepared can be edited.');
       }
 
-      const ownerId = assertKitchenOrderEditApproval(req.user, order.id, req.body?.approval_token);
+      const ownerId = assertOwnerApprovedOrderEdit(req.user, order.id, req.body?.approval_token);
       const [[owner]] = await conn.query(
         "SELECT id FROM users WHERE id = ? AND role = 'owner' AND is_active = 1",
         [ownerId]
@@ -309,7 +238,7 @@ router.put(
       await conn.query('UPDATE orders SET ? WHERE id = ?', [header, order.id]);
       await syncOrderItems(conn, order.id, oldItems, items);
       await snapshotOrderRecipe(conn, order.id, { checkStock: itemQuantitiesChanged });
-      await logActivity(owner.id, 'Order edit approved', `${order.order_no} kitchen edit approved`, conn);
+      await logActivity(owner.id, 'Order edit approved', `${order.order_no} pre-preparation edit approved`, conn);
       await logActivity(req.user.id, 'Order edited', `${order.order_no} updated before preparation`, conn);
       await conn.commit();
       res.json({ id: order.id, order_no: order.order_no });
@@ -327,7 +256,7 @@ router.put(
 // ---------------------------------------------------------------- cancel / void
 router.post(
   '/:id/cancel/authorize',
-  requireRole('kitchen'),
+  requireRole('cashier', 'kitchen'),
   wrap(async (req, res) => {
     const [[order]] = await pool.query(
       'SELECT id, status, payment_status FROM orders WHERE id = ?',
@@ -396,8 +325,9 @@ router.post(
         throw httpError(409, 'Served or already cancelled orders cannot be cancelled.');
       }
 
-      const isKitchenRequest = req.user.role === 'kitchen';
-      const ownerApproved = req.user.role === 'owner' || isKitchenRequest;
+      const isStaffRequest = ['cashier', 'kitchen'].includes(req.user.role);
+      const activeKitchenOrder = ['sent', 'preparing', 'ready'].includes(order.status);
+      const ownerApproved = req.user.role === 'owner' || (isStaffRequest && activeKitchenOrder);
       const cashierDraft = req.user.role === 'cashier' && order.status === 'pending' && order.payment_status === 'unpaid';
       if (!ownerApproved && !cashierDraft) {
         throw httpError(403, 'Only an owner can cancel a paid or kitchen-sent order.');
@@ -405,7 +335,7 @@ router.post(
 
       let approval = null;
       let authorizedBy = req.user.role === 'owner' ? req.user.id : null;
-      if (isKitchenRequest) {
+      if (isStaffRequest && activeKitchenOrder) {
         const approvalToken = String(req.body?.approval_token || '');
         if (!approvalToken || approvalToken.length > 128) {
           throw httpError(403, 'A valid owner PIN approval is required to cancel this order.');
@@ -426,7 +356,7 @@ router.post(
           'SELECT id, role, is_active FROM users WHERE id = ? FOR UPDATE',
           [approval.authorized_by]
         );
-        authorizedBy = assertKitchenCancellationApproval(
+        authorizedBy = assertOwnerCancellationApproval(
           req.user,
           order.id,
           approval,

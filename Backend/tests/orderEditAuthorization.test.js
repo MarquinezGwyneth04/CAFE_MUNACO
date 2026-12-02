@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  assertKitchenOrderEditApproval,
-  createKitchenOrderEditApproval,
+  assertOwnerApprovedOrderEdit,
+  createOwnerApprovedOrderEdit,
   hasSameOrderTotal,
 } from '../services/orderEditAuthorization.js'
 
-test('scopes an edit approval to its kitchen user and order', () => {
-  const token = createKitchenOrderEditApproval(29, 4, 8)
+test('scopes an edit approval to its staff user and order', () => {
+  const token = createOwnerApprovedOrderEdit(29, 4, 8)
 
-  assert.equal(assertKitchenOrderEditApproval({ id: 4, role: 'kitchen' }, 29, token), 8)
-  assert.throws(() => assertKitchenOrderEditApproval({ id: 4, role: 'kitchen' }, 30, token), { status: 403 })
-  assert.throws(() => assertKitchenOrderEditApproval({ id: 5, role: 'kitchen' }, 29, token), { status: 403 })
-  assert.throws(() => assertKitchenOrderEditApproval({ id: 4, role: 'cashier' }, 29, token), { status: 403 })
-  assert.throws(() => assertKitchenOrderEditApproval({ id: 4, role: 'kitchen' }, 29, 'invalid'), { status: 403 })
+  assert.equal(assertOwnerApprovedOrderEdit({ id: 4, role: 'kitchen' }, 29, token), 8)
+  assert.equal(assertOwnerApprovedOrderEdit({ id: 4, role: 'cashier' }, 29, token), 8)
+  assert.throws(() => assertOwnerApprovedOrderEdit({ id: 4, role: 'kitchen' }, 30, token), { status: 403 })
+  assert.throws(() => assertOwnerApprovedOrderEdit({ id: 5, role: 'cashier' }, 29, token), { status: 403 })
+  assert.throws(() => assertOwnerApprovedOrderEdit({ id: 4, role: 'owner' }, 29, token), { status: 403 })
+  assert.throws(() => assertOwnerApprovedOrderEdit({ id: 4, role: 'kitchen' }, 29, 'invalid'), { status: 403 })
 })
 
 test('compares order totals at cent precision', () => {

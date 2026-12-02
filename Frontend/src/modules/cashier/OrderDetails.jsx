@@ -3,9 +3,10 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../services/api.js'
 import { useAuth } from '../../auth.jsx'
 import { useFetch } from '../../hooks.js'
-import { ErrorBox, Loading, Modal, PageHeader, StatusBadge } from '../../components/ui.jsx'
+import { ErrorBox, Loading, Modal, PageHeader } from '../../components/ui.jsx'
+import ActionMenu from '../../components/ActionMenu.jsx'
 import Icon from '../../components/Icon.jsx'
-import { ORDER_TYPES, dateTime, peso, qty, toLocalInput } from '../../utils.js'
+import { ORDER_TYPES, dateTime, peso, qty } from '../../utils.js'
 
 const STEPS = [
   ['created_at', 'Created'],
@@ -14,7 +15,22 @@ const STEPS = [
   ['ready_at', 'Ready'],
   ['served_at', 'Served'],
 ]
-const SHORT_STEP_LABEL = { created_at: 'Created', sent_at: 'Sent', preparing_at: 'Prep', ready_at: 'Ready', served_at: 'Served', cancelled: 'Cancel', missed: 'Missed' }
+function elapsedDuration(start, end) {
+  const elapsed = new Date(end).getTime() - new Date(start).getTime()
+  if (!Number.isFinite(elapsed) || elapsed < 0) return ''
+
+  const totalMinutes = Math.floor(elapsed / 60000)
+  const hours = Math.floor(totalMinutes / 60)
+  const minutes = totalMinutes % 60
+  return hours ? `${hours} h ${minutes} min` : `${totalMinutes} min`
+}
+
+function progressTimestamp(value) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? dateTime(value)
+    : date.toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+}
 
 function printReceipt() {
   const clearReceiptMode = () => document.body.classList.remove('receipt-printing')
@@ -35,17 +51,14 @@ export default function OrderDetails() {
   const navigate = useNavigate()
   const { data: o, error, loading, reload } = useFetch(`/orders/${id}`, { poll: 15000 })
   const [actionError, setActionError] = useState('')
-  const [paymentMethod, setPaymentMethod] = useState('cash')
   const [actionBusy, setActionBusy] = useState(false)
   const [receiptOpen, setReceiptOpen] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
-  const [reservationEditOpen, setReservationEditOpen] = useState(false)
-  const [reservationForm, setReservationForm] = useState({
-    scheduled_at: '',
-    guests: '',
-    table_no: '',
-    special_requests: '',
-  })
+  const [cancelStep, setCancelStep] = useState('confirm')
+  const [cancelPin, setCancelPin] = useState('')
+  const [cancelApproval, setCancelApproval] = useState(null)
+  const [editAuthorizationOpen, setEditAuthorizationOpen] = useState(false)
+  const [editPin, setEditPin] = useState('')
   const [cancelReason, setCancelReason] = useState('')
   const [paymentResolution, setPaymentResolution] = useState('')
   const [inventoryResolution, setInventoryResolution] = useState('')
@@ -86,63 +99,77 @@ export default function OrderDetails() {
     }
   }
   const setStatus = (status) => run(`/orders/${id}/status`, { method: 'PATCH', body: { status } })
-  const setReservationField = (field) => (event) => {
-    setReservationForm((current) => ({ ...current, [field]: event.target.value }))
-  }
-
-  function openReservationEditor() {
-    setActionError('')
-    setReservationForm({
-      scheduled_at: toLocalInput(o.scheduled_at),
-      guests: o.guests || '',
-      table_no: o.table_no || '',
-      special_requests: o.special_requests || '',
-    })
-    setReservationEditOpen(true)
-  }
-
-  async function saveReservation(event) {
-    event.preventDefault()
-    if (actionBusy) return
-    setActionError('')
-    setActionBusy(true)
-    try {
-      await api(`/orders/${id}/reservation`, { method: 'PATCH', body: reservationForm })
-      setReservationEditOpen(false)
-      reload()
-    } catch (e) {
-      setActionError(e.message)
-    } finally {
-      setActionBusy(false)
-    }
-  }
-
-  async function payAndSend() {
-    if (actionBusy) return
-    setActionError('')
-    setActionBusy(true)
-    try {
-      await api(`/orders/${id}/payment`, { method: 'POST', body: { method: paymentMethod } })
-      await api(`/orders/${id}/send`, { method: 'POST' })
-      reload()
-    } catch (e) {
-      setActionError(e.message)
-      reload()
-    } finally {
-      setActionBusy(false)
-    }
-  }
 
   if (loading && !o) return <Loading />
   if (!o) return <ErrorBox message={error || 'Order not found.'} />
 
   const cashierCanCancel = user.role === 'cashier' && o.status === 'pending' && o.payment_status === 'unpaid'
+  const cashierNeedsCancelApproval = user.role === 'cashier' && ['sent', 'preparing', 'ready'].includes(o.status)
+  const cashierCanEditWithApproval = user.role === 'cashier' && o.status === 'sent' && o.payment_status === 'paid'
   const ownerCanCancel = user.role === 'owner' && ['pending', 'sent', 'preparing', 'ready'].includes(o.status)
-  const canAdjustReservation = ['cashier', 'owner'].includes(user.role)
-    && o.order_type === 'reservation'
-    && ['pending', 'sent', 'preparing', 'ready'].includes(o.status)
-  const needsPaymentResolution = user.role === 'owner' && o.payment_status === 'paid'
-  const needsInventoryResolution = user.role === 'owner' && ['preparing', 'ready'].includes(o.status)
+  const needsPaymentResolution = user.role === 'owner'
+    ? o.payment_status === 'paid'
+    : Boolean(cancelApproval?.payment_resolution_required)
+  const needsInventoryResolution = user.role === 'owner'
+    ? ['preparing', 'ready'].includes(o.status)
+    : Boolean(cancelApproval?.inventory_resolution_required)
+  const paymentMethodLabel = { cash: 'Cash', e_wallet: 'GCash', card: 'Card' }[o.payment_method]
+
+  function openCancellation() {
+    setCancelReason('')
+    setCancelPin('')
+    setCancelApproval(null)
+    setPaymentResolution('')
+    setInventoryResolution('')
+    setActionError('')
+    setCancelStep(cashierNeedsCancelApproval ? 'pin' : 'confirm')
+    setCancelOpen(true)
+  }
+
+  async function verifyCancelPin(event) {
+    event.preventDefault()
+    if (actionBusy) return
+    setActionError('')
+    setActionBusy(true)
+    try {
+      const approval = await api(`/orders/${id}/cancel/authorize`, {
+        method: 'POST',
+        body: { pin: cancelPin },
+      })
+      setCancelApproval(approval)
+      setCancelPin('')
+      setCancelStep('confirm')
+    } catch (e) {
+      setActionError(e.message)
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
+  async function authorizeEdit(event) {
+    event.preventDefault()
+    if (actionBusy) return
+    setActionError('')
+    setActionBusy(true)
+    try {
+      const approval = await api(`/orders/${id}/edit/authorize`, {
+        method: 'POST',
+        body: { pin: editPin },
+      })
+      setEditAuthorizationOpen(false)
+      setEditPin('')
+      navigate(`/orders/${id}/edit`, {
+        state: {
+          ownerEditApprovalToken: approval.approval_token,
+          returnTo: `/orders/${id}`,
+        },
+      })
+    } catch (e) {
+      setActionError(e.message)
+    } finally {
+      setActionBusy(false)
+    }
+  }
 
   async function cancelOrder(event) {
     event.preventDefault()
@@ -151,13 +178,15 @@ export default function OrderDetails() {
     setActionBusy(true)
     try {
       const body = {}
-      if (user.role === 'owner') {
+      if (user.role === 'owner' || cancelApproval) {
         body.reason = cancelReason
+        if (cancelApproval) body.approval_token = cancelApproval.approval_token
         if (needsPaymentResolution) body.payment_resolution = paymentResolution
         if (needsInventoryResolution) body.inventory_resolution = inventoryResolution
       }
       await api(`/orders/${id}/cancel`, { method: 'POST', body })
       setCancelOpen(false)
+      setCancelApproval(null)
       reload()
     } catch (e) {
       setActionError(e.message)
@@ -175,50 +204,39 @@ export default function OrderDetails() {
         ...STEPS.map(([key, label]) => ({ key, label, at: o[key] })),
         ...(o.status === 'cancelled' ? [{ key: 'cancelled', label: 'Cancelled', at: o.cancellation?.created_at }] : []),
       ]
+  const currentProgressStep = {
+    pending: 'created_at',
+    sent: 'sent_at',
+    preparing: 'preparing_at',
+    ready: 'ready_at',
+    served: 'served_at',
+    cancelled: 'cancelled',
+    missed: 'missed',
+  }[o.status]
+  const preparingDuration = o.preparing_at && o.ready_at
+    ? elapsedDuration(o.preparing_at, o.ready_at)
+    : ''
+  const backTo = user.role === 'kitchen'
+    ? location.state?.from === '/kitchen/history' ? '/kitchen/history' : '/kitchen/orders'
+    : '/orders'
+  const backLabel = user.role === 'kitchen'
+    ? location.state?.from === '/kitchen/history' ? 'Back to Order History' : 'Back to Orders'
+    : 'Back to Orders'
 
   return (
-    <>
-      <PageHeader title={<span className="order-number">{o.order_no}</span>} subtitle={ORDER_TYPES[o.order_type]}>
-        <StatusBadge status={o.status} />
-        {user.role === 'kitchen' && (
-          <Link
-            className="icon-button"
-            to={location.state?.from === '/kitchen/history' ? '/kitchen/history' : '/kitchen/orders'}
-            aria-label={location.state?.from === '/kitchen/history' ? 'Back to Order History' : 'Back to Orders'}
-            title={location.state?.from === '/kitchen/history' ? 'Back to Order History' : 'Back to Orders'}
-          >
-            <Icon name="arrowLeft" size={18} />
-          </Link>
+    <div className="order-detail-page">
+      <PageHeader
+        className="order-details-head order-detail-header"
+        title={(
+          <span className="order-detail-title">
+            <Link className="icon-button order-detail-back" to={backTo} aria-label={backLabel} title={backLabel}>
+              <Icon name="arrowLeft" size={18} />
+            </Link>
+            <span className="order-number">{o.order_no}</span>
+          </span>
         )}
-        {user.role === 'cashier' && o.status === 'pending' && o.payment_status === 'unpaid' && (
-          <Link className="btn" to={`/orders/${o.id}/edit`}>Edit order</Link>
-        )}
-        {canAdjustReservation && (
-          <button type="button" className="btn" disabled={actionBusy} onClick={openReservationEditor}>
-            Adjust reservation
-          </button>
-        )}
-        {user.role === 'cashier' && o.status === 'pending' && o.payment_status === 'unpaid' && <>
-          <select aria-label="Payment method" disabled={actionBusy} value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}><option value="cash">Cash</option><option value="e_wallet">GCash</option><option value="card">Card</option></select>
-          <button className="btn btn-primary" disabled={actionBusy} onClick={payAndSend}>{actionBusy ? 'Updating...' : 'Pay & send to kitchen'}</button>
-        </>}
+      >
         {user.role === 'cashier' && o.status === 'pending' && o.payment_status === 'paid' && <button className="btn btn-primary" disabled={actionBusy} onClick={() => run(`/orders/${id}/send`, { method: 'POST' })}>{actionBusy ? 'Updating...' : 'Send to kitchen'}</button>}
-        {user.role === 'cashier' && o.status === 'ready' && <button className="btn btn-primary" disabled={actionBusy} onClick={() => setStatus('served')}>{actionBusy ? 'Updating...' : 'Mark as served'}</button>}
-        {(cashierCanCancel || ownerCanCancel) && (
-          <button
-            type="button"
-            className="btn"
-            disabled={actionBusy}
-            onClick={() => {
-              setCancelReason('')
-              setPaymentResolution('')
-              setInventoryResolution('')
-              setCancelOpen(true)
-            }}
-          >
-            Cancel order
-          </button>
-        )}
         {user.role === 'cashier' && (
           <button
             type="button"
@@ -230,10 +248,37 @@ export default function OrderDetails() {
             <Icon name="printer" size={18} />
           </button>
         )}
-        {user.role !== 'kitchen' && (
-          <Link className="icon-button" to="/orders" aria-label="Back to Orders" title="Back to Orders">
-            <Icon name="arrowLeft" size={18} />
-          </Link>
+        {(cashierCanCancel || cashierNeedsCancelApproval || cashierCanEditWithApproval || ownerCanCancel) && (
+          <ActionMenu
+            label={`More actions for order ${o.order_no}`}
+            title="More actions"
+            className="page-more-menu"
+            triggerClassName="page-more-trigger"
+            menuClassName="page-action-menu"
+            trigger={<Icon name="moreVertical" size={20} />}
+          >
+            {cashierCanCancel && (
+              <Link className="page-action-option" to={`/orders/${o.id}/edit`}>
+                <Icon name="edit" size={16} /> Edit order
+              </Link>
+            )}
+            {cashierCanEditWithApproval && (
+              <button type="button" className="page-action-option" onClick={() => {
+                setEditPin('')
+                setActionError('')
+                setEditAuthorizationOpen(true)
+              }}>
+                <Icon name="edit" size={16} /> Edit order
+              </button>
+            )}
+            <button
+              type="button"
+              className="page-action-option danger"
+              onClick={openCancellation}
+            >
+              <Icon name="trash" size={16} /> Cancel order
+            </button>
+          </ActionMenu>
         )}
         {user.role === 'kitchen' && o.status === 'sent' && <button className="btn btn-primary" disabled={actionBusy} onClick={() => setStatus('preparing')}>{actionBusy ? 'Updating...' : 'Start preparing'}</button>}
         {user.role === 'kitchen' && o.status === 'preparing' && <button className="btn btn-primary" disabled={actionBusy} onClick={() => setStatus('ready')}>{actionBusy ? 'Updating...' : 'Mark as ready'}</button>}
@@ -242,14 +287,42 @@ export default function OrderDetails() {
       <ErrorBox message={actionError} />
       {cancelOpen && (
         <Modal
-          title="Cancel order"
+          title={cancelStep === 'pin' ? 'Authorization Required' : 'Cancel order'}
           eyebrow="ORDER CANCELLATION"
           showCloseButton
           onClose={() => setCancelOpen(false)}
         >
-          <form className="form" onSubmit={cancelOrder}>
+          <form className="form" onSubmit={cancelStep === 'pin' ? verifyCancelPin : cancelOrder}>
             <ErrorBox message={actionError} />
-            {user.role === 'owner' && (
+            {cancelStep === 'pin' ? (
+              <>
+                <p>Enter the owner PIN to approve cancelling this active kitchen order.</p>
+                <label>Owner PIN
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    pattern="[0-9]{4,12}"
+                    maxLength={12}
+                    value={cancelPin}
+                    onChange={(event) => setCancelPin(event.target.value)}
+                    autoComplete="off"
+                    autoFocus
+                    placeholder="Enter PIN"
+                    required
+                  />
+                </label>
+                <div className="form-actions">
+                  <button className="btn btn-primary" disabled={actionBusy}>
+                    {actionBusy ? 'Verifying...' : 'Verify PIN'}
+                  </button>
+                  <button type="button" className="btn" disabled={actionBusy} onClick={() => setCancelOpen(false)}>
+                    Cancel
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+            {(user.role === 'owner' || cancelApproval) && (
               <label>Reason for cancellation
                 <textarea value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} maxLength={500} required />
               </label>
@@ -277,65 +350,55 @@ export default function OrderDetails() {
             )}
             {cashierCanCancel && <p className="muted">This unpaid draft has not been sent to the kitchen.</p>}
             <div className="form-actions">
+              {cancelApproval && (
+                <button type="button" className="btn" disabled={actionBusy} onClick={() => {
+                  setCancelStep('pin')
+                  setCancelApproval(null)
+                  setActionError('')
+                }}>
+                  Back
+                </button>
+              )}
               <button className="btn btn-primary" disabled={actionBusy}>
                 {actionBusy ? 'Cancelling...' : 'Confirm cancellation'}
               </button>
               <button type="button" className="btn" disabled={actionBusy} onClick={() => setCancelOpen(false)}>Keep order</button>
             </div>
+              </>
+            )}
           </form>
         </Modal>
       )}
-      {reservationEditOpen && (
+      {editAuthorizationOpen && (
         <Modal
-          title="Adjust reservation"
-          eyebrow="RESERVATION DETAILS"
+          title="Authorization Required"
+          eyebrow={`EDIT ORDER ${o.order_no}`}
           showCloseButton
-          onClose={() => setReservationEditOpen(false)}
+          onClose={() => setEditAuthorizationOpen(false)}
         >
-          <form className="form" onSubmit={saveReservation}>
+          <form className="form" onSubmit={authorizeEdit}>
             <ErrorBox message={actionError} />
-            <p className="muted">This updates booking details only. Order items and payment are unchanged.</p>
-            <label>
-              Reservation date and time
+            <p>Enter the owner PIN to approve editing this order before preparation starts.</p>
+            <label>Owner PIN
               <input
-                type="datetime-local"
-                value={reservationForm.scheduled_at}
-                onChange={setReservationField('scheduled_at')}
+                type="password"
+                inputMode="numeric"
+                pattern="[0-9]{4,12}"
+                maxLength={12}
+                value={editPin}
+                onChange={(event) => setEditPin(event.target.value)}
+                autoComplete="off"
+                autoFocus
+                placeholder="Enter PIN"
                 required
-              />
-            </label>
-            <label>
-              Guests
-              <input
-                type="number"
-                min="1"
-                max="500"
-                value={reservationForm.guests}
-                onChange={setReservationField('guests')}
-              />
-            </label>
-            <label>
-              Table or area
-              <input
-                maxLength="30"
-                value={reservationForm.table_no}
-                onChange={setReservationField('table_no')}
-                placeholder="T4, Garden 1, Hall"
-              />
-            </label>
-            <label>
-              Special requests
-              <textarea
-                value={reservationForm.special_requests}
-                onChange={setReservationField('special_requests')}
               />
             </label>
             <div className="form-actions">
               <button className="btn btn-primary" disabled={actionBusy}>
-                {actionBusy ? 'Saving...' : 'Save changes'}
+                {actionBusy ? 'Verifying...' : 'Verify PIN'}
               </button>
-              <button type="button" className="btn" disabled={actionBusy} onClick={() => setReservationEditOpen(false)}>
-                Keep reservation
+              <button type="button" className="btn" disabled={actionBusy} onClick={() => setEditAuthorizationOpen(false)}>
+                Cancel
               </button>
             </div>
           </form>
@@ -343,83 +406,111 @@ export default function OrderDetails() {
       )}
       {user.role === 'cashier' && o.status === 'pending' && o.payment_status === 'paid' && <p className="muted">This draft is paid and locked. Send it to the kitchen to continue.</p>}
 
-      <section className="panel order-progress-panel">
-        <h2>Progress</h2>
-        <ol className="timeline order-timeline" style={{ gridTemplateColumns: `repeat(${progressSteps.length}, minmax(0, 1fr))` }}>
-          {progressSteps.map(({ key, label, at }) => (
-            <li key={key} className={key === 'cancelled' || key === 'missed' ? `${key}-step` : at ? 'done' : ''}>
-              <span className="order-progress-label"><span className="order-progress-label-full">{label}</span><span className="order-progress-label-short">{SHORT_STEP_LABEL[key]}</span></span>
-              <span className="muted">
-                {at ? <><span className="order-progress-date-full">{dateTime(at)}</span><span className="order-progress-date-short">{new Date(at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}</span></> : key === 'cancelled' ? '—' : 'Waiting'}
-              </span>
-            </li>
-          ))}
+      <section className="panel order-progress-panel order-detail-progress" aria-label="Order progress">
+        <ol className="order-detail-steps" style={{ gridTemplateColumns: `repeat(${progressSteps.length}, minmax(0, 1fr))` }}>
+          {progressSteps.map(({ key, label, at }) => {
+            const isCurrent = key === currentProgressStep
+            const isExceptional = key === 'cancelled' || key === 'missed'
+            return (
+              <li
+                key={key}
+                className={`order-detail-step${at ? ' is-complete' : ''}${isCurrent ? ' is-current' : ''}${isExceptional ? ` ${key}-step` : ''}`}
+              >
+                <span className="order-detail-step-marker">{isExceptional ? '×' : at ? '✓' : ''}</span>
+                <span className="order-detail-step-label">{label}</span>
+                <span className="order-detail-step-time">{at ? progressTimestamp(at) : key === 'cancelled' ? '—' : 'Waiting'}</span>
+                {key === 'preparing_at' && preparingDuration && (
+                  <span className="order-detail-step-duration">took {preparingDuration}</span>
+                )}
+              </li>
+            )
+          })}
         </ol>
       </section>
 
-      <section className="panel order-info-panel">
-        <h2>Customer & order information</h2>
-        <div className="order-customer-summary">
-          <div><span className="muted">Customer</span><strong>{o.customer_name}</strong></div>
-          <span className="badge">{ORDER_TYPES[o.order_type]}</span>
-        </div>
-        <dl className="facts order-info-facts">
-          {o.table_no && <div><dt>Table / area</dt><dd>{o.table_no}</dd></div>}
-          {o.guests && <div><dt>Guests</dt><dd>{qty(o.guests)}</dd></div>}
-          {o.scheduled_at && <div><dt>Scheduled for</dt><dd>{dateTime(o.scheduled_at)}</dd></div>}
-          <div><dt>Taken by</dt><dd>{o.created_by_name}</dd></div>
-          {o.prepared_by_name && <div><dt>Prepared by</dt><dd>{o.prepared_by_name}</dd></div>}
-          {user.role !== 'kitchen' && <div><dt>Payment</dt><dd>{o.payment_status === 'paid' ? `Paid · ${o.payment_method?.replace('_', '-')}` : 'Unpaid'}</dd></div>}
-        </dl>
-        {o.special_requests && (
-          <div className="order-extra-note">
-            <strong>Special requests</strong>
-            <p>{o.special_requests}</p>
-          </div>
-        )}
-        {o.status === 'cancelled' && (
-          <details className="order-extra-note">
-            <summary>Cancellation details</summary>
-            <p>{o.cancellation?.reason || 'This order was cancelled before cancellation details were recorded.'}</p>
-            {o.cancellation && <p className="muted">Cancelled by {o.cancellation.cancelled_by_name} · {dateTime(o.cancellation.created_at)}</p>}
-            {o.cancellation?.requested_by_name && o.cancellation?.authorized_by_name && (
-              <p className="muted">Requested by {o.cancellation.requested_by_name} · Authorized by {o.cancellation.authorized_by_name}</p>
-            )}
-            {o.payment_status === 'paid' && o.cancellation && (
-              <p>Payment outcome: {o.cancellation.payment_resolution === 'refunded' ? 'Refunded' : 'Not refunded'}</p>
-            )}
-            {o.cancellation?.inventory_resolution && o.cancellation.inventory_resolution !== 'not_applicable' && (
-              <p>Ingredients: {o.cancellation.inventory_resolution === 'restocked' ? 'fully restocked' : 'consumed or wasted'}</p>
-            )}
-          </details>
-        )}
-      </section>
+      <div className="order-detail-grid">
+        <section className="panel order-items-panel order-detail-items">
+          <header className="order-items-heading">
+            <div>
+              <h2>Order items</h2>
+              <span className="muted">{qty(o.items.reduce((sum, item) => sum + Number(item.quantity), 0))} items</span>
+            </div>
+          </header>
+          <ul className="order-detail-items-list">
+            {o.items.map((i) => (
+              <li key={i.id} className="order-detail-item">
+                <div className="order-detail-item-copy">
+                  <strong className="order-detail-item-name">{qty(i.quantity)} × {i.item_name}</strong>
+                  {i.notes && <span className="order-detail-item-notes">{i.notes}</span>}
+                </div>
+                {showPrices && <span className="order-detail-item-subtotal">{peso(i.quantity * i.unit_price)}</span>}
+              </li>
+            ))}
+          </ul>
+          {showPrices && (
+            <footer className="order-detail-items-total">
+              <span>Order total</span>
+              <strong>{peso(o.total)}</strong>
+            </footer>
+          )}
+        </section>
 
-      <section className="panel order-items-panel">
-        <header className="order-items-heading">
-          <div>
-            <h2>Order items</h2>
-            <span className="muted">{qty(o.items.reduce((sum, item) => sum + Number(item.quantity), 0))} items</span>
+        <section className="panel order-info-panel order-detail-customer">
+          <h2>Customer</h2>
+          <p className="order-detail-customer-name">{o.customer_name}</p>
+          <dl className="facts order-info-facts order-detail-facts">
+            {o.table_no && <div><dt>Table / area</dt><dd>{o.table_no}</dd></div>}
+            {Number(o.guests) > 0 && <div><dt>Guests</dt><dd>{qty(o.guests)}</dd></div>}
+            {o.scheduled_at && <div><dt>Scheduled for</dt><dd>{dateTime(o.scheduled_at)}</dd></div>}
+            <div><dt>Taken by</dt><dd>{o.created_by_name || '—'}</dd></div>
+            <div><dt>Prepared by</dt><dd>{o.prepared_by_name || '—'}</dd></div>
+            {user.role !== 'kitchen' && (
+              <div>
+                <dt>Payment</dt>
+                <dd>
+                  <span className={`order-detail-payment${o.payment_status === 'paid' ? ' is-paid' : ''}`}>
+                    {o.payment_status === 'paid' ? `Paid · ${paymentMethodLabel || o.payment_method}` : 'Unpaid'}
+                  </span>
+                </dd>
+              </div>
+            )}
+            <div className="order-detail-special-requests">
+              <details className="order-detail-request-details">
+                <summary>Special requests</summary>
+                <p>{o.special_requests || '—'}</p>
+              </details>
+            </div>
+          </dl>
+          {o.status === 'cancelled' && (
+            <details className="order-extra-note">
+              <summary>Cancellation details</summary>
+              <p>{o.cancellation?.reason || 'This order was cancelled before cancellation details were recorded.'}</p>
+              {o.cancellation && <p className="muted">Cancelled by {o.cancellation.cancelled_by_name} · {dateTime(o.cancellation.created_at)}</p>}
+              {o.cancellation?.requested_by_name && o.cancellation?.authorized_by_name && (
+                <p className="muted">Requested by {o.cancellation.requested_by_name} · Authorized by {o.cancellation.authorized_by_name}</p>
+              )}
+              {o.payment_status === 'paid' && o.cancellation && (
+                <p>Payment outcome: {o.cancellation.payment_resolution === 'refunded' ? 'Refunded' : 'Not refunded'}</p>
+              )}
+              {o.cancellation?.inventory_resolution && o.cancellation.inventory_resolution !== 'not_applicable' && (
+                <p>Ingredients: {o.cancellation.inventory_resolution === 'restocked' ? 'fully restocked' : 'consumed or wasted'}</p>
+              )}
+            </details>
+          )}
+        </section>
+      </div>
+
+      {user.role === 'cashier' && o.status === 'ready' && (
+        <footer className="order-detail-sticky">
+          <div className="order-detail-sticky-total">
+            <span>Order total</span>
+            <strong>{peso(o.total)}</strong>
           </div>
-          {showPrices && <div className="order-items-total"><span className="muted">Order total</span><strong>{peso(o.total)}</strong></div>}
-        </header>
-        <div className="table-wrap flat">
-          <table className={`order-items-table ${showPrices ? 'with-prices' : 'kitchen-view'}`}>
-            <thead>
-              <tr><th>Item</th><th className="num">Qty</th>{showPrices && <><th className="num">Unit price</th><th className="num">Subtotal</th></>}</tr>
-            </thead>
-            <tbody>
-              {o.items.map((i) => (
-                <tr key={i.id}>
-                  <td><strong className="order-item-name">{i.item_name}</strong>{i.notes && <div className="note">{i.notes}</div>}</td>
-                  <td className="num">{qty(i.quantity)}</td>
-                  {showPrices && <><td className="num">{peso(i.unit_price)}</td><td className="num">{peso(i.quantity * i.unit_price)}</td></>}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+          <button className="btn btn-primary" disabled={actionBusy} onClick={() => setStatus('served')}>
+            {actionBusy ? 'Updating...' : 'Mark as served'}
+          </button>
+        </footer>
+      )}
       {receiptOpen && user.role !== 'kitchen' && (
         <Modal
           title="Receipt"
@@ -464,6 +555,6 @@ export default function OrderDetails() {
         </Modal>
       )}
 
-    </>
+    </div>
   )
 }

@@ -3,20 +3,20 @@ import { httpError } from '../utils/http.js'
 
 const APPROVAL_TTL_SECONDS = 5 * 60
 
-export function createKitchenOrderEditApproval(orderId, requestedBy, authorizedBy) {
+export function createOwnerApprovedOrderEdit(orderId, requestedBy, authorizedBy) {
   return signToken({
-    purpose: 'kitchen-order-edit',
+    purpose: 'owner-approved-order-edit',
     order_id: Number(orderId),
     requested_by: Number(requestedBy),
     authorized_by: Number(authorizedBy),
   }, APPROVAL_TTL_SECONDS)
 }
 
-export function assertKitchenOrderEditApproval(user, orderId, token) {
+export function assertOwnerApprovedOrderEdit(user, orderId, token) {
   const approval = verifyToken(token)
   const authorized =
-    user?.role === 'kitchen'
-    && approval?.purpose === 'kitchen-order-edit'
+    ['cashier', 'kitchen'].includes(user?.role)
+    && approval?.purpose === 'owner-approved-order-edit'
     && Number(approval.order_id) === Number(orderId)
     && Number(approval.requested_by) === Number(user.id)
     && Number.isInteger(Number(approval.authorized_by))

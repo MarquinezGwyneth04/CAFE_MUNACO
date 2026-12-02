@@ -13,7 +13,7 @@ export default function Layout() {
   const location = useLocation()
 
   return (
-    <div className={`shell ${user.role === 'owner' ? 'owner-shell' : ''}${landscapeNavHidden ? ' landscape-nav-hidden' : ''}`}>
+    <div className={`shell ${user.role === 'owner' ? 'owner-shell' : ''}${user.role === 'cashier' ? ' cashier-shell' : ''}${landscapeNavHidden ? ' landscape-nav-hidden' : ''}`}>
       <button
         className="landscape-nav-toggle"
         type="button"
@@ -36,7 +36,11 @@ export default function Layout() {
         <nav onClick={() => setOpen(false)}>
           {NAV[user.role].map((item) => (
             <NavLink key={item.to} to={item.to} end={item.end ?? false} className={({ isActive }) => (
-              isActive || location.state?.from === item.to ? 'active' : ''
+              isActive
+              || location.state?.from === item.to
+              || (user.role === 'cashier' && item.to === '/orders' && location.pathname.startsWith('/orders/') && location.pathname !== '/orders/new')
+                ? 'active'
+                : ''
             )}>
               <Icon name={item.icon} />
               {item.label}
