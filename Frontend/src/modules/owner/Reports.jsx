@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useFetch } from '../../hooks.js'
 import { Empty, ErrorBox, Loading, StatCard } from '../../components/ui.jsx'
-import { formatCurrencyAxis, qty } from '../../utils.js'
+import { formatCurrencyAxis, ORDER_TYPES, qty } from '../../utils.js'
 import Icon from '../../components/Icon.jsx'
 
 const monthLabel = (value) => new Date(`${value}-01T00:00:00`).toLocaleDateString('en-PH', { month: 'short' })
@@ -260,7 +260,7 @@ function BestSellingChart({ rows, month }) {
     <section className="panel report-best-selling-panel">
       <div className="report-chart-heading">
         <h2>Best-selling items</h2>
-        <span className="muted">{selectedMonthLabel(month)} · units sold</span>
+        <span className="muted">{selectedMonthLabel(month)}</span>
       </div>
       {rows.length === 0 ? (
         <div className="best-selling-empty-chart" role="img" aria-label={`Best-selling items chart with no served items in ${selectedMonthLabel(month)}`}>
@@ -374,20 +374,26 @@ function DailyLineChart({ rows, days }) {
             {areaPath && <path d={areaPath} className="report-line-area" />}
             {points.length > 1 && <path d={linePath} className="report-line-path" />}
             {points.map((point, index) => (
+              <rect
+                key={`${point.day}-hover`}
+                x={left + slotWidth * index}
+                y={top}
+                width={slotWidth}
+                height={plotHeight}
+                className="report-line-hover-column"
+                tabIndex="0"
+                role="button"
+                aria-label={`${point.day}: sales ${reportPeso(point.sales)}, ${qty(point.orders)} orders`}
+                onMouseEnter={() => setActiveIndex(index)}
+                onMouseLeave={() => setActiveIndex(null)}
+                onFocus={() => setActiveIndex(index)}
+                onBlur={() => setActiveIndex(null)}
+                onClick={() => setActiveIndex(index)}
+              />
+            ))}
+            {points.map((point, index) => (
               <g key={point.day}>
-                <circle
-                  cx={point.x}
-                  cy={point.y}
-                  r="5"
-                  className="report-line-dot"
-                  tabIndex="0"
-                  role="button"
-                  aria-label={`${point.day}: sales ${reportPeso(point.sales)}, ${qty(point.orders)} orders`}
-                  onMouseEnter={() => setActiveIndex(index)}
-                  onMouseLeave={() => setActiveIndex(null)}
-                  onFocus={() => setActiveIndex(index)}
-                  onBlur={() => setActiveIndex(null)}
-                />
+                <circle cx={point.x} cy={point.y} r="5" className="report-line-dot" />
                 {(index % labelStep === 0 || index === points.length - 1) && (
                   <text x={point.x} y={height - 12} textAnchor="middle" className="report-line-axis-label">
                     {new Date(`${point.day}T00:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}
@@ -451,17 +457,24 @@ export default function Reports() {
           <div className="reports-summary-layout">
             <section className="panel report-total-revenue">
               <div className="report-total-revenue-heading">
-                <h2>Total revenue</h2>
+                <h2>Revenue for {selectedMonthLabel(month)}</h2>
                 <span className="report-total-revenue-icon"><Icon name="chart" size={21} /></span>
               </div>
-              <strong className="report-total-revenue-value">{reportPeso(r.overview.total_revenue)}</strong>
-              <span className="report-total-revenue-caption">Lifetime sales from served orders</span>
+              <strong className="report-total-revenue-value">{reportPeso(r.overview.selected_month_revenue)}</strong>
+              <span className="report-total-revenue-caption">From served orders</span>
             </section>
             <div className="stats reports-summary-stats">
-              <StatCard label="Sales today" value={reportPeso(r.overview.sales_today)} />
+              <StatCard
+                label={r.totals.top_order_type
+                  ? `Top type (last ${days} days)`
+                  : `No served orders in last ${days} days`}
+                value={r.totals.top_order_type
+                  ? ORDER_TYPES[r.totals.top_order_type.order_type] || r.totals.top_order_type.order_type
+                  : '—'}
+              />
               <StatCard label={`Sales (last ${days} days)`} value={reportPeso(r.totals.sales)} />
-              <StatCard label="Orders served" value={qty(r.totals.orders)} />
-              <StatCard label="Products sold" value={qty(r.totals.items_sold)} />
+              <StatCard label={`Orders served (last ${days} days)`} value={qty(r.totals.orders)} />
+              <StatCard label={`Products sold (last ${days} days)`} value={qty(r.totals.items_sold)} />
             </div>
           </div>
         </>
@@ -472,7 +485,7 @@ export default function Reports() {
       <div className="grid-2 reports-sales-grid">
         <SalesChart
           title="Monthly sales"
-          subtitle={`Monthly totals for ${year}`}
+          subtitle={String(year)}
           rows={monthlyRows}
           periodLabel={monthLabel}
           plain
