@@ -1,11 +1,23 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../../services/api.js'
 import { useFetch } from '../../hooks.js'
 import { Empty, ErrorBox, Loading, Modal, PageHeader } from '../../components/ui.jsx'
 import Icon from '../../components/Icon.jsx'
 import ActionMenu from '../../components/ActionMenu.jsx'
-import { ORDER_TYPES, dateTime, timeAgo, qty } from '../../utils.js'
+import { NEEDS_SCHEDULE, ORDER_TYPES, dateTime, timeAgo, qty } from '../../utils.js'
+
+const MAX_VISIBLE_ITEMS = 6
+
+const ORDER_TYPE_BADGE_GROUP = {
+  dine_in: 'dine-in',
+  takeout: 'takeout',
+  reservation: 'scheduled',
+  buffet: 'scheduled',
+  birthday: 'scheduled',
+  special_event: 'scheduled',
+  advance_order: 'scheduled',
+}
 
 function capitalizeFirst(value) {
   const name = String(value ?? '')
@@ -39,8 +51,7 @@ function waitTime(value) {
 }
 
 function orderTypeStyle(value) {
-  if (value === 'reservation' || value === 'dine_in' || value === 'takeout') return value
-  return 'other'
+  return ORDER_TYPE_BADGE_GROUP[value] || 'scheduled'
 }
 
 function reservationDateTime(value) {
@@ -61,8 +72,6 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
   const [actionError, setActionError] = useState('')
   const [updatingOrderId, setUpdatingOrderId] = useState(null)
   const [expandedOrders, setExpandedOrders] = useState({})
-  const [visibleItemCounts, setVisibleItemCounts] = useState({})
-  const ticketGridRef = useRef(null)
   const [cancellationOpen, setCancellationOpen] = useState(false)
   const [cancellationOrder, setCancellationOrder] = useState(null)
   const [cancellationStep, setCancellationStep] = useState('select')
@@ -78,78 +87,6 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
   const [editPin, setEditPin] = useState('')
   const [editError, setEditError] = useState('')
   const [editBusy, setEditBusy] = useState(false)
-
-  useLayoutEffect(() => {
-    if (history || !data?.length) return undefined
-
-    const fitItems = () => {
-      const cards = Array.from(ticketGridRef.current?.querySelectorAll('.ticket') || [])
-      const counts = {}
-
-      data.forEach((order) => {
-        const orderId = String(order.id)
-        if (expandedOrders[orderId]) {
-          counts[order.id] = order.items.length
-          return
-        }
-
-        if (window.matchMedia('(max-width: 900px)').matches) {
-          counts[order.id] = order.items.length
-          return
-        }
-
-        const card = cards.find((item) => item.dataset.orderId === orderId)
-        const list = card?.querySelector('.ticket-items')
-        const measuredList = card?.querySelector('.ticket-items-measure')
-        const bottom = card?.querySelector('.ticket-bottom')
-        if (!card || !list || !measuredList || !bottom) return
-
-        measuredList.style.width = `${list.getBoundingClientRect().width}px`
-        const availableHeight = card.getBoundingClientRect().bottom
-          - Number.parseFloat(getComputedStyle(card).borderBottomWidth)
-          - bottom.getBoundingClientRect().height
-          - list.getBoundingClientRect().top
-        const itemHeights = Array.from(measuredList.children, (item) => item.getBoundingClientRect().height)
-        const totalItemsHeight = itemHeights.reduce((total, height) => total + height, 0)
-
-        if (totalItemsHeight <= availableHeight) {
-          counts[order.id] = order.items.length
-          return
-        }
-
-        const moreButton = card.querySelector('.ticket-more-measure')
-        const moreHeight = moreButton?.getBoundingClientRect().height || 0
-        const gap = Number.parseFloat(getComputedStyle(card).rowGap) || 0
-        const itemSpace = Math.max(0, availableHeight - moreHeight - gap * 2)
-        let fittedHeight = 0
-        let fittedCount = 0
-
-        for (const height of itemHeights) {
-          if (fittedHeight + height > itemSpace) break
-          fittedHeight += height
-          fittedCount += 1
-        }
-
-        counts[order.id] = Math.max(1, fittedCount)
-      })
-
-      setVisibleItemCounts((current) => {
-        const changed = Object.entries(counts).some(([id, count]) => current[id] !== count)
-        return changed ? { ...current, ...counts } : current
-      })
-    }
-
-    fitItems()
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fitItems)
-    if (ticketGridRef.current) observer?.observe(ticketGridRef.current)
-    ticketGridRef.current?.querySelectorAll('.ticket').forEach((card) => observer?.observe(card))
-    window.addEventListener('resize', fitItems)
-
-    return () => {
-      observer?.disconnect()
-      window.removeEventListener('resize', fitItems)
-    }
-  }, [data, expandedOrders, history])
 
   async function move(order, next) {
     if (updatingOrderId) return
@@ -348,11 +285,16 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
           </table>
         </div>
       ) : (
-        <div className="tickets" ref={ticketGridRef}>
+        <div className="tickets">
           {data?.map((o) => {
             const elapsed = waitTime(o[since])
             const typeLabel = ORDER_TYPES[o.order_type] || o.order_type
-            const visibleCount = visibleItemCounts[o.id] ?? Math.min(3, o.items.length)
+            const isExpanded = Boolean(expandedOrders[o.id])
+            const visibleCount = status === 'preparing' || isExpanded
+              ? o.items.length
+              : Math.min(MAX_VISIBLE_ITEMS, o.items.length)
+            const itemCount = o.items.reduce((total, item) => total + (Number(item.quantity) || 0), 0)
+            const itemsListId = `ticket-items-${o.id}`
             const cancelMenu = (
               <ActionMenu
                 label={`More actions for order ${o.order_no}`}
@@ -406,21 +348,24 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
                   </div>
                   <div className="ticket-header-row">
                     <span className="ticket-customer-name">{capitalizeFirst(o.customer_name)}</span>
+                    <span className="ticket-item-count">
+                      {qty(itemCount)} {itemCount === 1 ? 'item' : 'items'}
+                    </span>
                     <span className={`ticket-pill ticket-type-pill ticket-type-pill-${orderTypeStyle(o.order_type)}`}>
                       {typeLabel}
                     </span>
                   </div>
-                  {o.scheduled_at && o.order_type === 'reservation' && (
-                    <div className="reservation-schedule" aria-label={`Reservation for ${reservationDateTime(o.scheduled_at)}, ${qty(o.guests)} guests`}>
+                  {o.scheduled_at && NEEDS_SCHEDULE.includes(o.order_type) && (
+                    <div className="reservation-schedule" aria-label={`${typeLabel} scheduled for ${reservationDateTime(o.scheduled_at)}, ${qty(o.guests)} guests`}>
                       <span className="reservation-calendar"><Icon name="calendar" size={16} /></span>
                       <div className="reservation-copy">
-                        <strong>FOR RESERVATION</strong>
+                        <strong>SCHEDULED FOR</strong>
                         <span>{reservationDateTime(o.scheduled_at)}</span>
                       </div>
                       {o.guests && <span className="reservation-guests">{qty(o.guests)} guests</span>}
                     </div>
                   )}
-                  {o.scheduled_at && o.order_type !== 'reservation' && (
+                  {o.scheduled_at && !NEEDS_SCHEDULE.includes(o.order_type) && (
                     <p className="ticket-scheduled-details">
                       {typeLabel} for {dateTime(o.scheduled_at)}{o.guests ? ` · ${qty(o.guests)} guests` : ''}
                     </p>
@@ -428,48 +373,50 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
                 </header>
 
                 {o.special_requests && (
-                  <details className="request ticket-special-request">
-                    <summary>Special request</summary>
-                    <p>{capitalizeFirst(o.special_requests)}</p>
-                  </details>
+                  <div className="ticket-special-request" role="alert">
+                    <Icon name="alert" size={16} />
+                    <span>{capitalizeFirst(o.special_requests)}</span>
+                  </div>
                 )}
 
-                <ul className="ticket-items">
-                  {o.items.slice(0, expandedOrders[o.id] ? o.items.length : visibleCount).map((i) => (
+                <ul className="ticket-items" id={itemsListId}>
+                  {o.items.slice(0, visibleCount).map((i) => (
                     <li key={i.id}>
                       <span className="ticket-qty">{qty(i.quantity)}×</span>
                       <span>{i.item_name}{i.notes && <div className="note">{i.notes}</div>}</span>
                     </li>
                   ))}
                 </ul>
-                <ul className="ticket-items ticket-items-measure" aria-hidden="true">
-                  {o.items.map((i) => (
-                    <li key={i.id}>
-                      <span className="ticket-qty">{qty(i.quantity)}×</span>
-                      <span>{i.item_name}{i.notes && <div className="note">{i.notes}</div>}</span>
-                    </li>
-                  ))}
-                </ul>
-                {o.items.length > 3 && (
-                  <button type="button" className="link ticket-more ticket-more-measure" tabIndex={-1} aria-hidden="true">
-                    + {o.items.length} more
-                  </button>
-                )}
-                {(expandedOrders[o.id] || visibleCount < o.items.length) && (
+                {status !== 'preparing' && o.items.length > MAX_VISIBLE_ITEMS && (
                   <button
                     type="button"
-                    className="link ticket-more"
-                    aria-expanded={!!expandedOrders[o.id]}
+                    className="ticket-items-toggle"
+                    aria-expanded={isExpanded}
+                    aria-controls={itemsListId}
                     onClick={() => setExpandedOrders((current) => ({ ...current, [o.id]: !current[o.id] }))}
                   >
-                    {expandedOrders[o.id] ? 'See less' : `+ ${o.items.length - visibleCount} more`}
+                    {isExpanded ? 'Show less' : `Show ${o.items.length - MAX_VISIBLE_ITEMS} more items`}
+                    <svg
+                      className={`ticket-items-chevron${isExpanded ? ' is-expanded' : ''}`}
+                      width="12"
+                      height="12"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <polyline points="6 9 12 15 18 9" />
+                    </svg>
                   </button>
                 )}
 
                 <div className="ticket-bottom">
                   {status === 'sent' && (
                     <div className="ticket-start-wrapper">
-                      <button className="btn ticket-action ticket-start-button" disabled={updatingOrderId !== null} onClick={() => move(o, 'preparing')}>
+                      <button className="btn btn-primary ticket-action ticket-start-button" disabled={updatingOrderId !== null} onClick={() => move(o, 'preparing')}>
                         <Icon name="play" size={16} />
                         {updatingOrderId === o.id ? 'Updating...' : 'Start preparing'}
                       </button>
@@ -486,7 +433,7 @@ export default function KitchenQueue({ status, title, empty, history, toolbar })
                   )}
                   {status === 'ready' && (
                     <div className="ticket-waiting-wrapper">
-                      <p className="muted ticket-waiting">Waiting for service staff to pick it up.</p>
+                      <p className="muted ticket-waiting">Ready for pickup</p>
                       {cancelMenu}
                     </div>
                   )}

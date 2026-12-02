@@ -38,7 +38,7 @@ export default function NewOrder() {
     api(`/orders/${id}`)
       .then((o) => {
         if (isApprovedEdit
-          ? o.status !== 'sent' || o.payment_status !== 'paid'
+          ? o.status !== 'sent' || (!isKitchenEdit && o.payment_status !== 'paid')
           : isKitchenEdit ? o.status !== 'sent' : o.status !== 'pending') {
           setError(isApprovedEdit || isKitchenEdit
             ? 'Only paid orders still waiting to be prepared can be edited.'
