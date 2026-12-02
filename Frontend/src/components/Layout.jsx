@@ -13,7 +13,7 @@ export default function Layout() {
   const location = useLocation()
 
   return (
-    <div className={`shell ${user.role === 'owner' ? 'owner-shell' : ''}${user.role === 'cashier' ? ' cashier-shell' : ''}${landscapeNavHidden ? ' landscape-nav-hidden' : ''}`}>
+    <div className={`shell ${user.role === 'owner' ? 'owner-shell' : ''}${user.role === 'cashier' ? ' cashier-shell' : ''}${user.role === 'kitchen' ? ' kitchen-shell' : ''}${landscapeNavHidden ? ' landscape-nav-hidden' : ''}`}>
       <button
         className="landscape-nav-toggle"
         type="button"

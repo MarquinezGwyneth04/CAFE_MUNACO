@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useFetch } from '../../hooks.js'
 import { qs } from '../../services/api.js'
 import { Empty, ErrorBox, Loading, PageHeader } from '../../components/ui.jsx'
@@ -7,11 +7,15 @@ import { dateTime, qty } from '../../utils.js'
 // Shared by inventory staff and the owner (both read-only)
 // [WBS 3.2.2] Display stock movement history.
 // [WBS 4.3.2] Owner inventory history reuses this read-only view.
-export default function StockHistory({ embedded = false }) {
+export default function StockHistory({ embedded = false, refreshKey = 0 }) {
   const [q, setQ] = useState('')
   const [type, setType] = useState('')
   const [days, setDays] = useState('30')
-  const { data, error, loading } = useFetch(`/inventory/movements${qs({ q, type, days })}`)
+  const { data, error, loading, reload } = useFetch(`/inventory/movements${qs({ q, type, days })}`)
+
+  useEffect(() => {
+    if (refreshKey > 0) reload()
+  }, [refreshKey, reload])
 
   return (
     <>
@@ -32,9 +36,18 @@ export default function StockHistory({ embedded = false }) {
       </div>
 
       <ErrorBox message={error} />
-      {loading && !data ? <Loading /> : data?.length === 0 ? <Empty>No stock changes in this period.</Empty> : (
+      {loading && !data ? <Loading /> : error && !data ? null : data?.length === 0 ? <Empty>No stock changes in this period.</Empty> : (
         <div className="table-wrap">
           <table className="stock-history-table">
+            <colgroup>
+              <col className="stock-history-col-when" />
+              <col className="stock-history-col-item" />
+              <col className="stock-history-col-change" />
+              <col className="stock-history-col-quantity" />
+              <col className="stock-history-col-balance" />
+              <col className="stock-history-col-reason" />
+              <col className="stock-history-col-user" />
+            </colgroup>
             <thead><tr><th>When</th><th>Item</th><th>Change</th><th className="num">Quantity</th><th className="num">Balance after</th><th>Reason or supplier</th><th>Recorded by</th></tr></thead>
             <tbody>
               {data?.map((m) => (
@@ -44,7 +57,10 @@ export default function StockHistory({ embedded = false }) {
                   <td><span className={`badge move-${m.movement_type}`}>{m.movement_type === 'in' ? 'Stock in' : 'Stock out'}</span></td>
                   <td className="num">{m.movement_type === 'in' ? '+' : '−'}{qty(m.quantity)} {m.unit}</td>
                   <td className="num">{qty(m.balance_after)} {m.unit}</td>
-                  <td>{m.supplier || m.reason || '–'}{m.note && <div className="note">{m.note}</div>}</td>
+                  <td>
+                    {m.supplier || m.reason || '–'}
+                    {m.note && <div className="note">{m.note}</div>}
+                  </td>
                   <td className="muted">{m.user_name}</td>
                 </tr>
               ))}

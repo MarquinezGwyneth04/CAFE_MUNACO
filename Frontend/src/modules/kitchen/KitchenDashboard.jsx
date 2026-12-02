@@ -22,7 +22,7 @@ export default function KitchenDashboard({ data }) {
   return (
     <>
       <div className="stats">
-        <StatCard label="Waiting to start" value={stats.incoming} tone={stats.incoming ? 'warn' : ''} />
+        <StatCard label="Waiting to start" value={stats.incoming} tone="warn" />
         <StatCard label="Being prepared" value={stats.preparing} />
         <StatCard label="Ready for service" value={stats.ready} />
         <StatCard label="Served today" value={stats.served_today} />

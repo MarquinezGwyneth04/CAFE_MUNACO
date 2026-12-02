@@ -2,6 +2,7 @@ import { useSearchParams } from 'react-router-dom'
 import { ErrorBox } from '../../components/ui.jsx'
 import { useFetch } from '../../hooks.js'
 import KitchenQueue from './KitchenQueue.jsx'
+import './KitchenOrders.css'
 
 const ORDER_STAGES = [
   { status: 'sent', label: 'Incoming', countKey: 'incoming' },
@@ -47,5 +48,9 @@ export default function KitchenOrders() {
     ready: 'No orders are waiting for service.',
   }
 
-  return <KitchenQueue status={activeStatus} title="Orders" empty={emptyMessages[activeStatus]} toolbar={toolbar} />
+  return (
+    <div className="kitchen-orders-page">
+      <KitchenQueue status={activeStatus} title="Orders" empty={emptyMessages[activeStatus]} toolbar={toolbar} />
+    </div>
+  )
 }

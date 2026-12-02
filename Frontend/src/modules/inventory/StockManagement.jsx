@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeader } from '../../components/ui.jsx'
 import StockForm from './StockForm.jsx'
@@ -13,12 +14,17 @@ const TABS = [
 // [WBS 3.2.2] Display stock movement history.
 export default function StockManagement() {
   const [params, setParams] = useSearchParams()
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0)
   const activeTab = TABS.some((tab) => tab.id === params.get('tab')) ? params.get('tab') : 'in'
 
   function selectTab(tab) {
     const next = new URLSearchParams(params)
     next.set('tab', tab)
     setParams(next)
+  }
+
+  function refreshHistory() {
+    setHistoryRefreshKey((key) => key + 1)
   }
 
   return (
@@ -41,15 +47,14 @@ export default function StockManagement() {
         ))}
       </div>
       <section id="stock-panel-in" role="tabpanel" aria-labelledby="stock-tab-in" hidden={activeTab !== 'in'}>
-        <StockForm type="in" embedded />
+        <StockForm type="in" embedded onStockChanged={refreshHistory} />
       </section>
       <section id="stock-panel-out" role="tabpanel" aria-labelledby="stock-tab-out" hidden={activeTab !== 'out'}>
-        <StockForm type="out" embedded />
+        <StockForm type="out" embedded onStockChanged={refreshHistory} />
       </section>
       <section id="stock-panel-history" role="tabpanel" aria-labelledby="stock-tab-history" hidden={activeTab !== 'history'}>
-        <StockHistory embedded />
+        <StockHistory embedded refreshKey={historyRefreshKey} />
       </section>
     </>
   )
 }
-

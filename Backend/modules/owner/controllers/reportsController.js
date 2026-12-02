@@ -44,16 +44,40 @@ router.get(
          AND o.served_at >= NOW() - INTERVAL ? DAY`,
       [days]
     );
+    const [topOrderType] = await rows(
+      `SELECT order_type, COUNT(*) AS orders
+       FROM orders
+       WHERE status = 'served'
+         AND order_no NOT LIKE 'DEMO-ANALYTICS-%'
+         AND served_at >= NOW() - INTERVAL ? DAY
+       GROUP BY order_type
+       ORDER BY orders DESC, order_type ASC
+       LIMIT 1`,
+      [days]
+    );
 
     res.json({
       days,
       year,
       month,
-      totals: { ...totals, items_sold: itemsSold.items_sold },
+      totals: {
+        ...totals,
+        items_sold: itemsSold.items_sold,
+        top_order_type: topOrderType || null,
+      },
       overview: (await rows(
         `SELECT COALESCE(SUM(CASE WHEN DATE(served_at) = CURDATE() THEN total ELSE 0 END), 0) AS sales_today,
-                COALESCE(SUM(total), 0) AS total_revenue
-        FROM orders WHERE status = 'served' AND order_no NOT LIKE 'DEMO-ANALYTICS-%'`
+                COALESCE(SUM(total), 0) AS total_revenue,
+                COALESCE(SUM(
+                  CASE
+                    WHEN served_at >= STR_TO_DATE(CONCAT(?, '-01'), '%Y-%m-%d')
+                     AND served_at < DATE_ADD(STR_TO_DATE(CONCAT(?, '-01'), '%Y-%m-%d'), INTERVAL 1 MONTH)
+                    THEN total
+                    ELSE 0
+                  END
+                ), 0) AS selected_month_revenue
+        FROM orders WHERE status = 'served' AND order_no NOT LIKE 'DEMO-ANALYTICS-%'`,
+        [month, month]
       ))[0],
       daily: await rows(
         `SELECT DATE_FORMAT(served_at, '%Y-%m-%d') AS day, COUNT(*) AS orders, SUM(total) AS sales
@@ -141,4 +165,4 @@ router.get(
 
 export default router;
 
-export function getReportsHandlerChain(method, path) { return getRouteHandlerChain(router, method, path); }
+export function getReportsHandlerChain(method, path) { return getRouteHandlerChain(router, method, path); } 

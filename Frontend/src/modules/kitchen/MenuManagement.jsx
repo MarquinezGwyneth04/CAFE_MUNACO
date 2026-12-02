@@ -246,15 +246,14 @@ export default function MenuManagement() {
 
       {modalOpen && (
         <Modal
-          title={modal ? 'Edit a product' : 'Add a product'}
-          eyebrow={modal ? 'EDIT PRODUCT' : 'NEW PRODUCT'}
+          title={modal ? 'Edit product' : 'Add product'}
           className="menu-product-modal"
           showCloseButton
           onClose={() => setModalOpen(false)}
         >
           <form className="form menu-product-form" onSubmit={save}>
             <ErrorBox message={formError} />
-            <label className="menu-product-name">Product name *<input value={form.name} onChange={set('name')} placeholder="e.g. Cafe Latte" autoFocus maxLength={100} required /></label>
+            <label className="menu-product-name">Product name<input value={form.name} onChange={set('name')} placeholder="e.g. Cafe Latte" autoFocus maxLength={100} required /></label>
             <label>Category
               <span className="menu-category-select">
                 <select value={form.category} onChange={set('category')} required>
@@ -267,12 +266,11 @@ export default function MenuManagement() {
                 </span>
               </span>
             </label>
-            <label>Price (₱) *<input type="number" min="0" max="99999999.99" step="0.01" value={form.price} onChange={set('price')} required /></label>
+            <label>Price (₱)<input type="number" min="0" max="99999999.99" step="0.01" value={form.price} onChange={set('price')} required /></label>
             <section className="menu-ingredients">
               <div className="menu-ingredients-heading">
                 <div>
-                  <h3>Ingredients / Recipe</h3>
-                  <p>Set the quantity needed per serving and choose a compatible unit.</p>
+                  <h3>Recipe</h3>
                 </div>
               </div>
               <div className="recipe-ingredient-picker">
@@ -307,7 +305,7 @@ export default function MenuManagement() {
                         <strong>{ingredient.name}</strong>
                         <span>{ingredient.category}</span>
                       </div>
-                      <label>Quantity needed per serving
+                      <label>Qty per serving
                         <input
                           type="number"
                           min="0.01"

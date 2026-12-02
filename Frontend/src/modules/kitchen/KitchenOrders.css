@@ -1,0 +1,289 @@
+.kitchen-orders-page {
+  min-height: 100%;
+  color: var(--text);
+}
+
+.kitchen-orders-page .page-head h1 {
+  color: var(--text);
+  font-family: var(--font-head);
+  font-weight: 700;
+}
+
+.kitchen-orders-page .kitchen-status-tabs {
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.kitchen-orders-page .kitchen-status-tabs button {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.kitchen-orders-page .kitchen-status-tabs button:hover {
+  border-color: var(--border);
+  background: var(--tab-hover-bg);
+  color: var(--text);
+}
+
+.kitchen-orders-page .kitchen-status-tabs button.active {
+  border-color: var(--border);
+  background: var(--card);
+  color: var(--text);
+  box-shadow: var(--card-shadow);
+}
+
+.kitchen-orders-page .kitchen-status-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  background: var(--count-bg);
+  color: var(--count-text);
+  font-size: .72rem;
+  font-weight: 700;
+}
+
+.kitchen-orders-page .kitchen-status-tabs button.active .kitchen-status-count {
+  background: var(--primary);
+  color: var(--card);
+}
+
+.kitchen-orders-page .tickets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  align-items: stretch;
+  gap: 16px;
+}
+
+.kitchen-orders-page .ticket,
+.kitchen-orders-page .tickets > .ticket {
+  display: flex;
+  flex-direction: column;
+  min-width: min(100%, 300px);
+  height: auto;
+  min-height: 290px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+  color: var(--text);
+}
+
+.kitchen-orders-page .ticket-clickable:hover,
+.kitchen-orders-page .ticket-clickable:focus-visible {
+  transform: none;
+  border-color: var(--border);
+  box-shadow: var(--card-shadow);
+}
+
+.kitchen-orders-page .ticket > .ticket-header {
+  margin: -18px -18px 0;
+  padding: 14px 18px 12px;
+  border-bottom-color: var(--border);
+}
+
+.kitchen-orders-page .ticket-header .ticket-order-number {
+  color: var(--text);
+}
+
+.kitchen-orders-page .ticket-customer-name,
+.kitchen-orders-page .ticket-scheduled-details,
+.kitchen-orders-page .ticket-qty,
+.kitchen-orders-page .ticket-items,
+.kitchen-orders-page .ticket-items .note,
+.kitchen-orders-page .ticket-more {
+  color: var(--text-secondary);
+}
+
+.kitchen-orders-page .ticket-item-count {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.kitchen-orders-page .ticket .ticket-items-toggle {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.kitchen-orders-page .ticket .ticket-items-toggle:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.kitchen-orders-page .ticket-items-chevron {
+  flex: none;
+  transition: transform 0.15s ease;
+}
+
+.kitchen-orders-page .ticket-items-chevron.is-expanded {
+  transform: rotate(180deg);
+}
+
+.kitchen-orders-page .ticket.reservation-ticket .ticket-items li,
+.kitchen-orders-page .ticket:not(.reservation-ticket) .ticket-items li {
+  border-bottom-color: var(--border);
+}
+
+.kitchen-orders-page .ticket-qty {
+  font-weight: 800;
+}
+
+.kitchen-orders-page .ticket-type-pill-dine-in {
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.kitchen-orders-page .ticket-type-pill-takeout {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+
+.kitchen-orders-page .ticket-type-pill-scheduled {
+  background: var(--scheduled-bg);
+  color: var(--scheduled-text);
+}
+
+.kitchen-orders-page .ticket-header .reservation-schedule {
+  border: 0;
+  background: var(--scheduled-bg);
+  color: var(--scheduled-text);
+}
+
+.kitchen-orders-page .ticket-header .reservation-copy strong {
+  color: var(--scheduled-text);
+}
+
+.kitchen-orders-page .ticket-header .reservation-copy span {
+  color: var(--scheduled-text);
+  font-weight: 800;
+}
+
+.kitchen-orders-page .ticket-header .reservation-guests {
+  border-color: var(--border);
+  background: var(--card);
+  color: var(--scheduled-text);
+}
+
+.kitchen-orders-page .ticket > .ticket-special-request {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1.5px solid var(--danger-text);
+  border-radius: 8px;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  font-weight: 700;
+}
+
+.kitchen-orders-page .ticket-special-request svg {
+  flex: none;
+  color: var(--danger-text);
+}
+
+.kitchen-orders-page .ticket-special-request span {
+  overflow-wrap: anywhere;
+}
+
+.kitchen-orders-page .ticket-bottom {
+  margin-top: auto;
+}
+
+.kitchen-orders-page .ticket-start-wrapper {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 18px 18px;
+}
+
+.kitchen-orders-page .ticket-standard-action-wrapper {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.kitchen-orders-page .ticket-start-wrapper > .ticket-more-menu {
+  margin-left: auto;
+}
+
+.kitchen-orders-page .ticket .ticket-start-button,
+.kitchen-orders-page .ticket .ticket-standard-action-wrapper .ticket-action {
+  width: 220px;
+  max-width: calc(100% - 44px);
+  min-width: 0;
+  margin-top: 0;
+  padding: 0 14px;
+  font-size: 13px;
+  gap: 7px;
+}
+
+.kitchen-orders-page .ticket-start-wrapper .ticket-start-button svg {
+  flex: none;
+}
+
+.kitchen-orders-page .ticket-more-trigger {
+  color: var(--text-secondary);
+}
+
+select[aria-label="Order type"],
+select:has(> option[value="dine_in"]):has(> option[value="advance_order"]) {
+  background: var(--card);
+  color: var(--text);
+}
+
+select[aria-label="Order type"]:focus-visible,
+select:has(> option[value="dine_in"]):has(> option[value="advance_order"]):focus-visible {
+  border-color: var(--primary);
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+
+select[aria-label="Order type"] option,
+select:has(> option[value="dine_in"]):has(> option[value="advance_order"]) option {
+  height: 40px;
+  min-height: 40px;
+  padding: 8px 12px;
+  background: var(--card);
+  color: var(--text);
+}
+
+select[aria-label="Order type"] option:hover,
+select[aria-label="Order type"] option:focus,
+select[aria-label="Order type"] option:checked,
+select:has(> option[value="dine_in"]):has(> option[value="advance_order"]) option:hover,
+select:has(> option[value="dine_in"]):has(> option[value="advance_order"]) option:focus,
+select:has(> option[value="dine_in"]):has(> option[value="advance_order"]) option:checked {
+  background: var(--nav-active-bg);
+  color: var(--text);
+}
+
+@media (max-width: 600px) {
+  .kitchen-orders-page .tickets {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
