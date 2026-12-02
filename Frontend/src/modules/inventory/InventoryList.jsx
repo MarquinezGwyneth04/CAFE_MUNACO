@@ -14,7 +14,7 @@ import ItemForm from './ItemForm.jsx'
 // [WBS 4.3.2] Owner inventory overview reuses this list in read-only mode.
 export default function InventoryList({ readOnly, embedded = false }) {
   const [params] = useSearchParams()
-  const [q, setQ] = useState(() => params.get('q') || '')
+  const [q, setQ] = useState('')
   const [category, setCategory] = useState('')
   const [fresh, setFresh] = useState(false)
   const [low, setLow] = useState(() => params.get('low') === '1')
@@ -30,6 +30,7 @@ export default function InventoryList({ readOnly, embedded = false }) {
   })}`, { poll: 30000 })
 
   const lowCount = data?.filter((i) => i.stock_status !== 'ok').length ?? 0
+  const ownerEmbedded = embedded && readOnly
 
   async function removeItem(item) {
     if (!window.confirm(`Delete "${item.name}" from inventory?`)) return
@@ -47,7 +48,7 @@ export default function InventoryList({ readOnly, embedded = false }) {
 
   function renderTable(items) {
     return (
-      <div className="table-wrap inventory-table-wrap">
+      <div className={`table-wrap inventory-table-wrap${ownerEmbedded ? ' orders-table-wrap' : ''}`}>
         <table className={`inventory-table${readOnly ? ' read-only' : ''}`}>
           <thead>
             <tr><th>Item</th><th>Fresh</th><th>Category</th><th className="num">On hand</th><th className="num">Reorder at</th><th>Status</th><th>Updated</th>{!readOnly && <th className="inventory-actions-heading">Actions</th>}</tr>
@@ -129,40 +130,59 @@ export default function InventoryList({ readOnly, embedded = false }) {
         <StatCard label="Fresh products shown" value={data?.filter((i) => Number(i.is_fresh) === 1).length ?? '–'} />
       </div>
 
-      <div className="filters">
-        <input className="search" placeholder="Search items" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
-          <option value="">All categories</option>
-          {INVENTORY_CATEGORIES.map((c) => <option key={c}>{c}</option>)}
-        </select>
-        {readOnly ? (
-          <select value={overviewFilter} onChange={(e) => setOverviewFilter(e.target.value)} aria-label="Inventory filter">
-            <option value="">All items</option>
-            <option value="fresh">Fresh products only</option>
-            <option value="low">Low stock only</option>
-          </select>
-        ) : (
-          <details className="inventory-filter-dropdown">
-            <summary>
-              Filters
-              {(fresh || low) && <span className="inventory-filter-count">{Number(fresh) + Number(low)}</span>}
-            </summary>
-            <div className="inventory-filter-menu">
-              <label className="inventory-filter-option">
-                <input type="checkbox" checked={fresh} onChange={(e) => setFresh(e.target.checked)} />
-                Fresh products
-              </label>
-              <label className="inventory-filter-option">
-                <input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} />
-                Low stock
-              </label>
+      <div className={ownerEmbedded ? 'orders-list-panel inventory-owner-panel' : undefined}>
+        <div className={`filters${ownerEmbedded ? ' orders-page-filters inventory-owner-filters' : ''}`}>
+          {ownerEmbedded ? (
+            <label className="orders-search-field">
+              <Icon name="search" size={19} />
+              <input
+                className="search"
+                placeholder="Search items"
+                aria-label="Search items"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+              />
+            </label>
+          ) : (
+            <input className="search" placeholder="Search items" value={q} onChange={(e) => setQ(e.target.value)} />
+          )}
+          <div className={ownerEmbedded ? 'orders-select-wrap' : undefined}>
+            <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
+              <option value="">All categories</option>
+              {INVENTORY_CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+            </select>
+          </div>
+          {readOnly ? (
+            <div className={ownerEmbedded ? 'orders-select-wrap' : undefined}>
+              <select value={overviewFilter} onChange={(e) => setOverviewFilter(e.target.value)} aria-label="Inventory filter">
+                <option value="">All items</option>
+                <option value="fresh">Fresh products only</option>
+                <option value="low">Low stock only</option>
+              </select>
             </div>
-          </details>
-        )}
-      </div>
+          ) : (
+            <details className="inventory-filter-dropdown">
+              <summary>
+                Filters
+                {(fresh || low) && <span className="inventory-filter-count">{Number(fresh) + Number(low)}</span>}
+              </summary>
+              <div className="inventory-filter-menu">
+                <label className="inventory-filter-option">
+                  <input type="checkbox" checked={fresh} onChange={(e) => setFresh(e.target.checked)} />
+                  Fresh products
+                </label>
+                <label className="inventory-filter-option">
+                  <input type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} />
+                  Low stock
+                </label>
+              </div>
+            </details>
+          )}
+        </div>
 
-      <ErrorBox message={error || actionError} />
-      {loading && !data ? <Loading /> : error && !data ? null : data?.length === 0 ? <Empty>No items match these filters.</Empty> : renderTable(data ?? [])}
+        <ErrorBox message={error || actionError} />
+        {loading && !data ? <Loading /> : data?.length === 0 ? <Empty>No items match these filters.</Empty> : renderTable(data ?? [])}
+      </div>
       {showAddItem && (
         <ItemForm
           modal
