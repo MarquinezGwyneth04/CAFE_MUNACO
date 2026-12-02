@@ -29,7 +29,7 @@ export function getAllowedOrderTransition(role, currentStatus) {
 // [WBS 2.1.1] Hide prices and payment fields from kitchen users.
 export function stripOrderPrices(order, role) {
   if (role !== 'kitchen') return order;
-  const { total, payment_status, payment_method, paid_at, ...rest } = order;
+  const { total, payment_status, payment_method, paid_at, cash_received, change_due, ...rest } = order;
   if (rest.items) rest.items = rest.items.map(({ unit_price, ...item }) => item);
   return rest;
 }
@@ -145,4 +145,3 @@ export async function validateOrder(
     total: items.reduce((sum, i) => sum + i.quantity * i.unit_price, 0),
   };
 }
-

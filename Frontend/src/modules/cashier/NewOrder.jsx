@@ -38,7 +38,7 @@ export default function NewOrder() {
     api(`/orders/${id}`)
       .then((o) => {
         if (isApprovedEdit
-          ? o.status !== 'sent' || o.payment_status !== 'paid'
+          ? o.status !== 'sent' || (!isKitchenEdit && o.payment_status !== 'paid')
           : isKitchenEdit ? o.status !== 'sent' : o.status !== 'pending') {
           setError(isApprovedEdit || isKitchenEdit
             ? 'Only paid orders still waiting to be prepared can be edited.'
@@ -137,6 +137,7 @@ export default function NewOrder() {
         ...form,
         send: !id && payAndSend,
         payment_method: paymentMethod,
+        ...(payAndSend && paymentMethod === 'cash' ? { cash_received: cashAmount } : {}),
         items: lines.map((m) => ({ menu_item_id: m.archived ? null : m.id, existing_item_id: m.existingItemId, quantity: cart[m.id].qty, notes: cart[m.id].notes })),
       }
       const res = isApprovedEdit
@@ -153,7 +154,13 @@ export default function NewOrder() {
       }
       if (id && payAndSend) {
         try {
-          await api(`/orders/${res.id}/payment`, { method: 'POST', body: { method: paymentMethod } })
+          await api(`/orders/${res.id}/payment`, {
+            method: 'POST',
+            body: {
+              method: paymentMethod,
+              ...(paymentMethod === 'cash' ? { cash_received: cashAmount } : {}),
+            },
+          })
           await api(`/orders/${res.id}/send`, { method: 'POST' })
         } catch {
           navigate(`/orders/${res.id}`)

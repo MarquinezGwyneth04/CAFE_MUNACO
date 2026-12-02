@@ -296,8 +296,8 @@ export default function OrderDetails() {
             <ErrorBox message={actionError} />
             {cancelStep === 'pin' ? (
               <>
-                <p>Enter the owner PIN to approve cancelling this active kitchen order.</p>
-                <label>Owner PIN
+                <p>Enter the authorization PIN to proceed with this action.</p>
+                <label>Authorization PIN
                   <input
                     type="password"
                     inputMode="numeric"
@@ -307,7 +307,7 @@ export default function OrderDetails() {
                     onChange={(event) => setCancelPin(event.target.value)}
                     autoComplete="off"
                     autoFocus
-                    placeholder="Enter PIN"
+                    placeholder="PIN"
                     required
                   />
                 </label>
@@ -378,8 +378,8 @@ export default function OrderDetails() {
         >
           <form className="form" onSubmit={authorizeEdit}>
             <ErrorBox message={actionError} />
-            <p>Enter the owner PIN to approve editing this order before preparation starts.</p>
-            <label>Owner PIN
+            <p>Enter the authorization PIN to proceed with this action.</p>
+            <label>Authorization PIN
               <input
                 type="password"
                 inputMode="numeric"
@@ -389,7 +389,7 @@ export default function OrderDetails() {
                 onChange={(event) => setEditPin(event.target.value)}
                 autoComplete="off"
                 autoFocus
-                placeholder="Enter PIN"
+                placeholder="PIN"
                 required
               />
             </label>
@@ -459,6 +459,7 @@ export default function OrderDetails() {
           <h2>Customer</h2>
           <p className="order-detail-customer-name">{o.customer_name}</p>
           <dl className="facts order-info-facts order-detail-facts">
+            <div><dt>Type</dt><dd>{ORDER_TYPES[o.order_type] || o.order_type}</dd></div>
             {o.table_no && <div><dt>Table / area</dt><dd>{o.table_no}</dd></div>}
             {Number(o.guests) > 0 && <div><dt>Guests</dt><dd>{qty(o.guests)}</dd></div>}
             {o.scheduled_at && <div><dt>Scheduled for</dt><dd>{dateTime(o.scheduled_at)}</dd></div>}
@@ -545,7 +546,17 @@ export default function OrderDetails() {
             <div className="receipt-totals">
               <div><span>Subtotal</span><strong>{peso(o.total)}</strong></div>
               <div className="receipt-total"><span>Total</span><strong>{peso(o.total)}</strong></div>
-              <div><span>{o.payment_status === 'paid' ? `Paid · ${o.payment_method?.replace('_', '-')}` : 'Payment due'}</span><strong>{o.payment_status === 'paid' ? peso(o.total) : '—'}</strong></div>
+              {o.payment_status === 'paid' && o.payment_method === 'cash' && o.cash_received != null ? (
+                <>
+                  <div><span>Cash received</span><strong>{peso(o.cash_received)}</strong></div>
+                  <div><span>Change</span><strong>{peso(o.change_due)}</strong></div>
+                </>
+              ) : (
+                <div>
+                  <span>{o.payment_status === 'paid' ? `Paid · ${o.payment_method?.replace('_', '-')}` : 'Payment due'}</span>
+                  <strong>{o.payment_status === 'paid' ? peso(o.total) : '—'}</strong>
+                </div>
+              )}
             </div>
             <p className="receipt-thanks">Thank you for visiting Cafe Munaco.</p>
           </div>

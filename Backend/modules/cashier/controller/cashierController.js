@@ -5,6 +5,7 @@ import { wrap, httpError } from '../../../utils/http.js';
 import { logActivity } from '../../../services/activityService.js';
 import { replaceOrderItems } from '../../../models/orderModel.js';
 import { validateOrder } from '../../../services/orderService.js';
+import { getCashPaymentAmounts } from '../../../services/cashPayment.js';
 import { snapshotOrderRecipe } from '../../../services/orderInventoryService.js';
 import { getRouteHandlerChain } from '../../../controllers/routeHandlers.js';
 
@@ -25,6 +26,9 @@ router.post(
     try {
       await conn.beginTransaction();
       const { header, items, total } = await validateOrder(req.body || {}, new Map(), conn);
+      const cashAmounts = sendNow && paymentMethod === 'cash'
+        ? getCashPaymentAmounts(req.body?.cash_received, total)
+        : { cash_received: null, change_due: null };
       const [result] = await conn.query('INSERT INTO orders SET ?', [
         {
           ...header,
@@ -35,6 +39,7 @@ router.post(
           payment_status: sendNow ? 'paid' : 'unpaid',
           payment_method: sendNow ? paymentMethod : null,
           paid_at: sendNow ? new Date() : null,
+          ...cashAmounts,
           created_by: req.user.id,
         },
       ]);
@@ -107,12 +112,19 @@ router.post(
   wrap(async (req, res) => {
     const method = String(req.body?.method || '');
     if (!['cash', 'card', 'e_wallet'].includes(method)) throw httpError(400, 'Choose cash, card, or GCash.');
+    const [[order]] = await pool.query(
+      "SELECT order_no, total FROM orders WHERE id = ? AND status = 'pending' AND payment_status = 'unpaid'",
+      [req.params.id]
+    );
+    if (!order) throw httpError(409, 'Payment must be recorded once while the order is still a draft.');
+    const cashAmounts = method === 'cash'
+      ? getCashPaymentAmounts(req.body?.cash_received, order.total)
+      : { cash_received: null, change_due: null };
     const [result] = await pool.query(
-      "UPDATE orders SET payment_status = 'paid', payment_method = ?, paid_at = NOW() WHERE id = ? AND status = 'pending' AND payment_status = 'unpaid'",
-      [method, req.params.id]
+      "UPDATE orders SET payment_status = 'paid', payment_method = ?, paid_at = NOW(), cash_received = ?, change_due = ? WHERE id = ? AND status = 'pending' AND payment_status = 'unpaid'",
+      [method, cashAmounts.cash_received, cashAmounts.change_due, req.params.id]
     );
     if (!result.affectedRows) throw httpError(409, 'Payment must be recorded once while the order is still a draft.');
-    const [[order]] = await pool.query('SELECT order_no FROM orders WHERE id = ?', [req.params.id]);
     await logActivity(req.user.id, 'Payment recorded', `${order.order_no} paid by ${method.replace('_', '-')}`);
     res.json({ ok: true, payment_status: 'paid', payment_method: method });
   })

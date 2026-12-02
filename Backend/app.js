@@ -34,6 +34,16 @@ try {
     await pool.query('ALTER TABLE users ADD COLUMN owner_pin_hash VARCHAR(255) NULL');
   }
 
+  for (const [column, definition] of [
+    ['cash_received', 'DECIMAL(10,2) NULL'],
+    ['change_due', 'DECIMAL(10,2) NULL'],
+  ]) {
+    const [[existingColumn]] = await pool.query(`SHOW COLUMNS FROM orders LIKE '${column}'`);
+    if (!existingColumn) {
+      await pool.query(`ALTER TABLE orders ADD COLUMN ${column} ${definition}`);
+    }
+  }
+
   for (const column of ['requested_by', 'authorized_by']) {
     const [[existingColumn]] = await pool.query(`SHOW COLUMNS FROM order_cancellations LIKE '${column}'`);
     if (!existingColumn) {
