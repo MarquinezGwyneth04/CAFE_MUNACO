@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { useAuth } from './auth.jsx'
+import { useAuth } from './auth-context.jsx'
 import Layout from './components/Layout.jsx'
 import { Loading } from './components/ui.jsx'
 import Login from './pages/Login.jsx'

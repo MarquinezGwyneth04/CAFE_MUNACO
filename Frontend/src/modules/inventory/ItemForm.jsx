@@ -106,7 +106,6 @@ export default function ItemForm({ modal = false, onClose, onSaved }) {
         <input type="checkbox" checked={form.is_fresh} onChange={set('is_fresh')} />
         Fresh or perishable (seafood, meat, vegetables, dairy)
       </label>
-      <p className="muted">You will see a warning when the quantity drops to the reorder level or below.</p>
 
       <div className="form-actions">
         <button className="btn btn-primary" disabled={busy}>

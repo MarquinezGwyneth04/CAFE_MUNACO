@@ -111,7 +111,7 @@ export default function MenuManagement() {
   function addIngredient() {
     const item = inventoryItems.find((ingredient) => String(ingredient.id) === selectedIngredientId)
     if (!item || ingredients.some((ingredient) => Number(ingredient.ingredient_id) === item.id)) return
-    setIngredients((current) => [...current, {
+    setIngredients((current) => [{
       ingredient_id: item.id,
       name: item.name,
       category: item.category,
@@ -119,7 +119,7 @@ export default function MenuManagement() {
       inventory_unit: item.unit,
       quantity_required: '',
       unit_of_measurement: item.unit,
-    }])
+    }, ...current])
     setSelectedIngredientId('')
     setIngredientSearch('')
   }

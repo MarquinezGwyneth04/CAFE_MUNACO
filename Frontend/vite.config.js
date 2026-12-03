@@ -8,9 +8,5 @@ export default defineConfig({
       '/api': 'http://localhost:5000',
     },
   },
-  devtools: {
-    // Remove this `apply` property to enable devtools for build as well
-    apply: 'serve',
-  },
   plugins: [react()],
 })

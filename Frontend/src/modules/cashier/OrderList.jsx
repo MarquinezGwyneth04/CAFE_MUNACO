@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useAuth } from '../../auth.jsx'
+import { useAuth } from '../../auth-context.jsx'
 import { useFetch } from '../../hooks.js'
 import { qs } from '../../services/api.js'
 import { Empty, ErrorBox, Loading, PageHeader, StatusBadge } from '../../components/ui.jsx'

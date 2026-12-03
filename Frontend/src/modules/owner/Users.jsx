@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api } from '../../services/api.js'
-import { useAuth } from '../../auth.jsx'
+import { useAuth } from '../../auth-context.jsx'
 import { useFetch } from '../../hooks.js'
 import { ErrorBox, Loading, Modal, PageHeader } from '../../components/ui.jsx'
 import Icon from '../../components/Icon.jsx'
@@ -61,7 +61,7 @@ export default function Users() {
       <ErrorBox message={error || actionError} />
 
       {loading && !data ? <Loading /> : (
-        <div className="table-wrap">
+        <div className="table-wrap users-table-wrap">
           <table className="users-table">
             <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th>Created</th><th className="users-actions-heading" aria-label="Actions"></th></tr></thead>
             <tbody>

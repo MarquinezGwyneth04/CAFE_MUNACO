@@ -4,7 +4,7 @@ import { api } from '../../services/api.js'
 import { useFetch } from '../../hooks.js'
 import { ErrorBox, Loading, PageHeader } from '../../components/ui.jsx'
 import Icon from '../../components/Icon.jsx'
-import { useAuth } from '../../auth.jsx'
+import { useAuth } from '../../auth-context.jsx'
 import { HAS_TABLE, NEEDS_SCHEDULE, ORDER_TYPES, peso, qty, toLocalInput } from '../../utils.js'
 
 const BLANK = { customer_name: '', order_type: 'dine_in', table_no: '', guests: '', scheduled_at: '', special_requests: '' }

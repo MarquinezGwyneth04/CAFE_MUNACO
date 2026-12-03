@@ -1,5 +1,5 @@
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { useAuth } from '../auth.jsx'
+import { useAuth } from '../auth-context.jsx'
 import { useFetch } from '../hooks.js'
 import { Empty, ErrorBox, Loading, PageHeader, StatCard, StatusBadge } from '../components/ui.jsx'
 import { ORDER_TYPES, dateTime, peso, qty, timeAgo } from '../utils.js'

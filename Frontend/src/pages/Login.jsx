@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useAuth } from '../auth.jsx'
+import { useAuth } from '../auth-context.jsx'
 import { ErrorBox } from '../components/ui.jsx'
 import Icon from '../components/Icon.jsx'
 

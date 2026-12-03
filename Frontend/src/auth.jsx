@@ -1,9 +1,7 @@
-import { createContext, useContext, useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback } from 'react'
+import { AuthContext } from './auth-context.jsx'
 import { api, getToken, setToken } from './services/api.js'
 import { loginRequest } from './services/login.js'
-
-const AuthContext = createContext(null)
-export const useAuth = () => useContext(AuthContext)
 
 // Implement login and session handling.
 export function AuthProvider({ children }) {

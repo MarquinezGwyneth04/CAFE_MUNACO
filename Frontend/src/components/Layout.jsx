@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { useAuth } from '../auth.jsx'
+import { useAuth } from '../auth-context.jsx'
 import { NAV } from '../nav.js'
 import { ROLE_LABEL } from '../utils.js'
 import Icon from './Icon.jsx'

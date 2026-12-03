@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api } from '../services/api.js'
-import { useAuth } from '../auth.jsx'
+import { useAuth } from '../auth-context.jsx'
 import { ErrorBox, PageHeader } from '../components/ui.jsx'
 import { ROLE_LABEL } from '../utils.js'
 

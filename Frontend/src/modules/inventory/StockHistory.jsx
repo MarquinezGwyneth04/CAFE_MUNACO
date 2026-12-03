@@ -53,19 +53,19 @@ export default function StockHistory({ embedded = false }) {
 
         <ErrorBox message={error} />
         {loading && !data ? <Loading /> : data?.length === 0 ? <Empty>No stock changes in this period.</Empty> : (
-          <div className={`table-wrap${ownerEmbedded ? ' orders-table-wrap' : ''}`}>
+          <div className={`table-wrap stock-history-wrap${ownerEmbedded ? ' orders-table-wrap' : ''}`}>
             <table className="stock-history-table">
               <thead><tr><th>When</th><th>Item</th><th>Change</th><th className="num">Quantity</th><th className="num">Balance after</th><th>Reason or supplier</th><th>Recorded by</th></tr></thead>
               <tbody>
                 {data?.map((m) => (
                   <tr key={m.id}>
-                    <td className="muted">{dateTime(m.created_at)}</td>
-                    <td><strong>{m.item_name}</strong></td>
-                    <td><span className={`badge move-${m.movement_type}`}>{m.movement_type === 'in' ? 'Stock in' : 'Stock out'}</span></td>
-                    <td className="num">{m.movement_type === 'in' ? '+' : '−'}{qty(m.quantity)} {m.unit}</td>
-                    <td className="num">{qty(m.balance_after)} {m.unit}</td>
-                    <td>{m.supplier || m.reason || '–'}{m.note && <div className="note">{m.note}</div>}</td>
-                    <td className="muted">{m.user_name}</td>
+                    <td className="muted" data-label="When">{dateTime(m.created_at)}</td>
+                    <td data-label="Item"><strong>{m.item_name}</strong></td>
+                    <td data-label="Change"><span className={`badge move-${m.movement_type}`}>{m.movement_type === 'in' ? 'Stock in' : 'Stock out'}</span></td>
+                    <td className="num" data-label="Quantity">{m.movement_type === 'in' ? '+' : '−'}{qty(m.quantity)} {m.unit}</td>
+                    <td className="num" data-label="Balance after">{qty(m.balance_after)} {m.unit}</td>
+                    <td data-label="Reason or supplier">{m.supplier || m.reason || '–'}{m.note && <div className="note">{m.note}</div>}</td>
+                    <td className="muted" data-label="Recorded by">{m.user_name}</td>
                   </tr>
                 ))}
               </tbody>
